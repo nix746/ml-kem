@@ -13,10 +13,11 @@ import numpy as np
 Q = 3329
 
 
-def setup_zq_circle(ax, title=""):
-    """Prepares a polar axis: decision halves for bit 0 / bit 1 and ticks at 0, q/4, q/2, 3q/4."""
-    ax.bar(0, 1.2, width=np.pi, color="tab:green", alpha=0.12, label="decoded as 0")
-    ax.bar(np.pi, 1.2, width=np.pi, color="tab:red", alpha=0.12, label="decoded as 1")
+def setup_zq_circle(ax, title="", shade=True):
+    """Prepares a polar axis: ticks at 0, q/4, q/2, 3q/4 and (if shade) the bit 0 / bit 1 halves."""
+    if shade:
+        ax.bar(0, 1.2, width=np.pi, color="tab:green", alpha=0.12, label="decoded as 0")
+        ax.bar(np.pi, 1.2, width=np.pi, color="tab:red", alpha=0.12, label="decoded as 1")
     ax.set_xticks([0, np.pi / 2, np.pi, 3 * np.pi / 2])
     ax.set_xticklabels(["0", "q/4", "q/2", "3q/4"])
     ax.set_yticks([])
