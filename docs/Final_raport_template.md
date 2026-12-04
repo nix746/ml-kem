@@ -176,17 +176,21 @@ TODO
 TODO
 
 ### 3.7 K-PKE and ML-KEM
+Together, `src/pke.py` and `src/kem.py` form the top layer of our project, combining the lower-level modules from Sections 3.3–3.6 into a complete key-encapsulation mechanism. 
 
-<!-- Author of pke.py and kem.py: KeyGen, Encrypt, Decrypt; internal and public ML-KEM
-     functions; input checks (FIPS 203, Section 7); implicit rejection without branching. -->
+In `src/pke.py`, we implement the three K-PKE functions from Section 2.4 and FIPS 203 (Algorithms 13–15) [1]. `k_pke_keygen` creates the matrix $\hat{A}$ and secret noise vectors, computes $\hat{t} = \hat{A} \circ \hat{s} + \hat{e}$ in the NTT domain (Section 2.3), and encodes both keys into bytes. `k_pke_encrypt` decodes the public key, adds fresh encryption noise to the message, and compresses the result into a ciphertext `c`. `k_pke_decrypt` decompresses `c`, removes the secret term $\hat{s}^\top \circ \mathrm{NTT}(u)$, and recovers the 32 B message.
 
-TODO
+In `src/kem.py`, we build the full KEM from Sections 2.1 and 2.4 (Algorithms 16–21) on top of K-PKE [1]. We first define three deterministic `_internal` functions that take fixed seeds for testing. `ml_kem_keygen_internal` calls `k_pke_keygen` and joins `dk_pke`, `ek`, `H(ek)`, and `z` into the decapsulation key `dk`. `ml_kem_encaps_internal` derives the shared key $K$ and randomness $r$ from the message and public-key hash, then encrypts the message.
+
+`ml_kem_decaps_internal` implements the FO transform with implicit rejection (Section 2.4): it unpacks `dk`, decrypts the message, and re-encrypts it to get a candidate ciphertext $c'$. It also computes a fallback key $\bar{K} = J(z \| c)$ on every call. We compare $c$ and $c'$ with `secrets.compare_digest` and return $\bar{K}$ if they differ, so invalid ciphertexts fail silently.
+
+Next, we wrap these helpers in three public functions that add randomness and check all inputs against the sizes in Table 1 (Section 2.5) and FIPS 203 (Section 7) [1]. `ml_kem_keygen` draws fresh 32 B seeds `d` and `z` via `secrets.token_bytes`. `ml_kem_encaps` checks the length of `ek` and ensures every coefficient is below $q$ before drawing a random message. `ml_kem_decaps` checks the lengths of `c` and `dk` and verifies the stored hash $H(ek)$, raising `ValueError` on any error. In Section 4, we verify this implementation with tests and experiments.
 
 ## 4 Experiments
 
 <!-- Tymon: a few sentences of introduction (what is validated and in which order). -->
 
-TODO: introduction of the section.
+In this section, we validate our ML-KEM implementation and study its empirical behavior. First, we check correctness and bit-for-bit conformance against `kyber-py` using our automated test suite (Section 4.1) [5]. Next, we examine the sampled noise, compression error, decryption noise, noise scaling limits, and execution times (Sections 4.2–4.6).
 
 ### 4.1 Unit and Conformance Tests
 
@@ -197,19 +201,21 @@ TODO: introduction of the section.
 
 | Test file | Tests | What is checked |
 | --- | --- | --- |
-| `tests/test_params.py` | 2 | TODO |
-| `tests/test_crypto_primitives.py` | 23 | TODO |
-| `tests/test_polynomial.py` | 50 | TODO |
-| `tests/test_ntt.py` | 53 | TODO |
-| `tests/test_ntt_independent.py` | 25 | TODO |
-| `tests/test_sampling.py` | 23 | TODO |
-| `tests/test_compression.py` | 102 | TODO |
-| `tests/test_pke.py` | 9 | TODO |
-| `tests/test_kem.py` | 21 | TODO |
-| `tests/test_primitives.py` | 3 | TODO |
-| **Total** | **311** | |
+| `tests/test_params.py` | 2 | Primitive root, `N_INV`, and parameter-set sizes vs `kyber-py` |
+| `tests/test_crypto_primitives.py` | 23 | `H`, `G`, `J`, `PRF`, and `XOF` vs `kyber-py`, domain separation, input checks |
+| `tests/test_polynomial.py` | 50 | Ring addition, subtraction, negacyclic schoolbook multiplication, overflow safety |
+| `tests/test_ntt.py` | 53 | `ZETAS`/`GAMMAS`, NTT roundtrips, `multiply_ntts`, `dot`, and `matvec` vs `kyber-py` |
+| `tests/test_ntt_independent.py` | 25 | Oracle-free mathematical checks of NTT definition, linearity, and multiplication |
+| `tests/test_sampling.py` | 23 | `sample_poly_cbd` distribution and `sample_ntt` matrix indexing vs `kyber-py` |
+| `tests/test_compression.py` | 102 | Exhaustive `compress`/`decompress` bounds and `byte_encode`/`byte_decode` vs `kyber-py` |
+| `tests/test_pke.py` | 9 | K-PKE bit-for-bit parity with `kyber-py`, roundtrip, and determinism (all three variants) |
+| `tests/test_kem.py` | 21 | ML-KEM bit-for-bit parity, bidirectional interoperability, implicit rejection, input checks |
+| `tests/test_primitives.py` | 3 | Environment smoke checks for NumPy, `hashlib`, and `kyber-py` |
+| **Total** | **311** | All 311 tests pass across ML-KEM-512, ML-KEM-768, and ML-KEM-1024 |
 
-TODO
+Table 3 summarizes our `pytest` suite, where all 311 tests pass across ML-KEM-512, ML-KEM-768, and ML-KEM-1024. We verify every low-level module independently and also check `src/pke.py` and `src/kem.py` against `kyber-py` [5]. On fixed seeds, our internal functions produce `ek`, `dk`, `c`, and `K` that match `kyber-py` bit for bit. We also run bidirectional interoperability tests: keys from our code work with `kyber-py` encapsulation, and keys from `kyber-py` work with our encapsulation.
+
+Because a simple roundtrip test can pass even if the FO transform is broken, we test implicit rejection directly. We flip one bit in a valid ciphertext and confirm that `ml_kem_decaps` returns the exact fallback key $J(z \| c)$, matching `kyber-py` [5]. Finally, we test all input checks from Section 7 of FIPS 203 [1]. Both `ml_kem_encaps` and `ml_kem_decaps` raise `ValueError` on wrong key or ciphertext lengths, on non-canonical coefficients ($\ge 3329$) in `ek`, and on a corrupted hash inside `dk`.
 
 ### 4.2 Distribution of the Sampled Noise
 
