@@ -122,23 +122,41 @@ TODO: one or two sentences referring to Table 1 and leading to Section 3.
 
 ## 3 Testbed Setup
 
-<!-- Martyna: a few sentences of introduction (what the section describes and how it is organised). -->
+This section describes how the implementation was built. At first there is presentation of the software environment and the rules the team followed, then the structure of the repository and the development process. The following subsections describe the individual modules, each written and documented by its author, in the order in which data flows through ML-KEM.
 
 TODO: introduction of the section.
 
 ### 3.1 Environment and Tools
 
-<!-- Martyna: Python, NumPy, hashlib, pytest, Ruff, kyber-py==1.2.0 (pinned, only in tests/),
-     Matplotlib; virtual environment and requirements.txt; team rules (NumPy only in src/,
-     kyber-py as the oracle, ruff + pytest before every commit). Table 2 here. -->
+The implementation was written in Python and depends on a single third-party library in production code, NumPy, which stores polynomials as integer arrays and allows coefficient-wise operations on whole polynomials and vectors at once. All other libraries were used only for testing, code quality or plotting, as summarised in Table 2.
+
+The implementation was written in Python and depends on a single third-party library in production code, NumPy, which stores polynomials as integer arrays and allows coefficient-wise operations on whole polynomials and vectors at once. All other libraries were used only for testing, code quality or plotting, as summarised in Table 2.
 
 *Table 2. Software used in the project*
 
 | Tool | Version | Purpose |
 | --- | --- | --- |
-| TODO | | |
+| Python | 3.12 (3.11 or later required) | Implementation language |
+| NumPy | 2.x | Polynomial arithmetic on `int64` arrays (the only dependency of `src/`) |
+| `hashlib` (standard library) | – | SHA3-256, SHA3-512, SHAKE128 and SHAKE256 |
+| pytest | 8 or later | Unit and conformance tests |
+| kyber-py | 1.2.0 (pinned) | Reference implementation used as a test oracle [5] |
+| Ruff | 0.6 or later | Formatting |
+| Matplotlib | 3.8 or later | Figures in Section 4 |
 
-TODO
+The reference library kyber-py [5] is pinned to an exact version because several tests call its internal functions (for example the per-coefficient compression helpers and the generation of the public matrix), which may change between releases. It is imported only in the `tests/` directory, never in `src/`, so the implementation itself does not rely on it.
+
+The environment is created with a virtual environment and the dependencies listed in `requirements.txt`:
+
+```text
+python -m venv .venv
+.venv\Scripts\Activate.ps1        (Windows; source .venv/bin/activate on Linux and macOS)
+pip install -r requirements.txt
+pytest
+ruff check
+```
+
+The team followed three rules throughout the project. First, production code in `src/` uses only NumPy and the Python standard library. Second, every function that has an equivalent in kyber-py is compared with it in the tests. Third, `ruff check`, `ruff format` and `pytest` are run before every commit, and every change enters the main branch through a pull request.
 
 ### 3.2 Repository Structure and Development Process
 
