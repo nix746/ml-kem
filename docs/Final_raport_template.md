@@ -16,15 +16,15 @@
     References ................................ Tymon
     Final pass against the guidelines ......... Martyna
 
-  Figure numbers in the report (order of appearance) vs. the scripts in viz/
-    Fig. 1  key exchange Alice <-> Bob ......... viz/out/fig1_key_exchange.png   (plan item 1)
-    Fig. 2  toy LWE example .................... viz/out/lwe_1_without_noise.png, lwe_2_with_noise.png (plan item 7)
-    Fig. 3  message encoding on the circle ..... viz/out/message_encoding_768.png, message_attacker_768.png (plan item 4)
-    Fig. 4  CBD sampling ....................... viz/out/fig2_cbd.png             (plan item 2)
-    Fig. 5  compression error .................. viz/out/fig3_compression.png     (plan item 3)
-    Fig. 6  noise during decryption ............ viz/out/noise_1_ingredients_768.png, noise_2_total_768.png (plan item 5)
-    Fig. 7  increasing the noise ............... plan item 6 (Tymon)
-    Fig. 8  execution times .................... plan item 8 (Tymon)
+  Figure numbers in the report (order of appearance) vs. the files in viz/out/
+    Fig. 1       key exchange Alice <-> Bob .... fig1_key_exchange.png                       (Martyna)
+    Fig. 2a, 2b  toy LWE example ............... lwe_1_without_noise.png, lwe_2_with_noise.png (Kacper)
+    Fig. 3a, 3b  message encoding on Z_q ....... message_encoding_768.png, message_attacker_768.png (Kacper)
+    Fig. 4       CBD sampling .................. fig2_cbd.png                                 (Martyna)
+    Fig. 5       compression error ............. fig3_compression.png                         (Martyna)
+    Fig. 6a, 6b  noise during decryption ....... noise_1_ingredients_768.png, noise_2_total_768.png (Kacper)
+    Fig. 7a, 7b  increasing the noise .......... noise_circles.png, noise_error_curve.png     (Tymon)
+    Fig. 8       execution times ............... performance.png                              (Tymon)
 
   Table numbers
     Table 1  ML-KEM parameter sets ............. Section 2.5
@@ -32,6 +32,14 @@
     Table 3  tests and what they check ......... Section 4.1
     Table 4  compression error ................. Section 4.3
     Table 5  decryption error per parameter set  Section 4.4
+
+  Team conventions (agreed for this report)
+    - American English (standardize, organize, behavior, centered, summarize) and the serial comma.
+    - All mathematics in LaTeX: inline $...$, displayed $$...$$. Vectors and matrices in bold as in
+      FIPS 203 ($\mathbf{A}$, $\mathbf{s}$, $\mathbf{e}_1$), keys in sans-serif ($\mathsf{ek}$, $\mathsf{dk}$).
+      Code (files, functions, variables) stays in backticks. Library names (kyber-py, NumPy) in plain text.
+    - Every image has its own caption below it: Fig. 2a, Fig. 2b, ...; the text refers to them the same way.
+    - Image paths relative to docs/: ../viz/out/<file>.png
 
   Formatting rules (from the lecturer's guidelines, short version)
     - Figure caption BELOW the figure, table caption ABOVE the table; continuous numbering;
@@ -56,115 +64,104 @@
 <!-- TODO (Kacper / all, at the end): 150-200 words. Problem (quantum computers break RSA/ECC),
      what we did (ML-KEM from FIPS 203 in Python, bit-for-bit identical to kyber-py for all three
      parameter sets), how we verified it (311 tests, interoperability), and the main findings of the
-     experiments (noise is small, compression error is bounded, decryption fails only when the noise
-     is scaled up by ... ). -->
+     experiments (noise is small, compression error is bounded, decryption starts to fail only when
+     the errors are scaled up about six times). -->
 
 ## 1 Introduction
 
-<!-- Kacper, 5 pts.
-     - Why post-quantum cryptography: Shor's algorithm, "harvest now, decrypt later".
-     - Goal of the project: an implementation of ML-KEM that follows FIPS 203 bit for bit.
-     - Methodology: Python implementation, verification against kyber-py, visualisations.
-     - Structure of the report (one sentence per section). -->
+Almost every secure connection on the Internet today starts with a key exchange based on Rivest–Shamir–Adleman (RSA) or on elliptic-curve cryptography (ECC). Their security rests on the hardness of factoring large integers and of computing discrete logarithms. Shor's algorithm solves both problems in polynomial time on a sufficiently large quantum computer, so such a machine would break all of these schemes at once. Quantum computers of that size do not exist yet, but the threat is already practical: an adversary can record encrypted traffic today and decrypt it once the hardware becomes available. This "harvest now, decrypt later" attack means that confidential data with a long lifetime has to be protected by quantum-resistant key exchange now, not when the first large quantum computer is announced.
 
-Almost every secure connection on the Internet today starts with a key exchange based on RSA or on elliptic-curve cryptography (ECC). Their security rests on the hardness of factoring large integers and of computing discrete logarithms. Shor's algorithm solves both problems in polynomial time on a sufficiently large quantum computer, so such a machine would break all of these schemes at once. Quantum computers of that size do not exist yet, but the threat is already practical: an adversary can record encrypted traffic today and decrypt it once the hardware becomes available. This "harvest now, decrypt later" attack means that confidential data with a long lifetime has to be protected by quantum-resistant key exchange now, not when the first large quantum computer is announced.
+For this reason, the National Institute of Standards and Technology (NIST) ran a multi-year standardization process for post-quantum cryptography (PQC) [6]. Its first result for key exchange is the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), published in August 2024 as Federal Information Processing Standard (FIPS) 203 [1]. ML-KEM is derived from CRYSTALS-Kyber [2], and its security relies on the Module Learning With Errors problem, which is believed to be hard for both classical and quantum computers.
 
-For this reason the National Institute of Standards and Technology (NIST) ran a multi-year standardisation process for post-quantum cryptography (PQC) [6]. Its first result for key exchange is the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), published in August 2024 as Federal Information Processing Standard (FIPS) 203 [1]. ML-KEM is derived from CRYSTALS-Kyber [2], and its security relies on the Module Learning With Errors problem, which is believed to be hard for both classical and quantum computers.
+The goal of our project was to implement ML-KEM from scratch in Python, exactly as specified in FIPS 203, for all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024). The implementation had to be correct bit for bit: for the same random inputs, it must produce the same keys, ciphertexts, and shared secrets as the reference library kyber-py [5]. The second goal was to understand and to show why the scheme works, in particular why decryption is correct even though every ciphertext contains random noise, and why the same noise makes the scheme secure.
 
-The goal of our project was to implement ML-KEM from scratch in Python, exactly as specified in FIPS 203, for all three parameter sets (ML-KEM-512, ML-KEM-768 and ML-KEM-1024). The implementation had to be correct bit for bit: for the same random inputs it must produce the same keys, ciphertexts and shared secrets as the reference library kyber-py [5]. The second goal was to understand and to show why the scheme works, in particular why decryption is correct even though every ciphertext contains random noise, and why the same noise makes the scheme secure.
+We worked in two phases. In the first phase, we built a prototype in which polynomials are multiplied with the schoolbook method, and in the second phase, we replaced it with the number-theoretic transform (NTT) and reached full conformance with FIPS 203. We verified every module against kyber-py with unit and conformance tests. On top of the implementation, we ran a series of experiments that measure the noise, the compression error, the point at which decryption fails, and the running time, and we visualized their results.
 
-We worked in two phases. In the first phase we built a prototype in which polynomials are multiplied with the schoolbook method, and in the second phase we replaced it with the number-theoretic transform (NTT) and reached full conformance with FIPS 203. Every module was verified against kyber-py with unit and conformance tests. On top of the implementation we ran a series of experiments that measure the noise, the compression error, the point at which decryption fails and the running time, and we visualised their results.
-
-The rest of the report is organised as follows. Section 2 introduces key encapsulation, the Learning With Errors problem, the polynomial ring used by ML-KEM and the structure of the scheme. Section 3 describes the software environment and the modules of our implementation. Section 4 presents the tests and the experiments, and Section 5 summarises the results, the limitations and possible future work.
+The rest of the report is organized as follows. Section 2 introduces key encapsulation, the Learning With Errors problem, the polynomial ring used by ML-KEM, and the structure of the scheme. Section 3 describes the software environment and the modules of our implementation. Section 4 presents the tests and the experiments, and Section 5 summarizes the results, the limitations, and possible future work.
 
 ## 2 Background
-
-<!-- Kacper, 10 pts. A few sentences of introduction first. Figures 1-3 belong here. -->
 
 This section introduces the concepts needed to follow the implementation and the experiments. We first explain what a key encapsulation mechanism is and which problem its security relies on. Then we describe the polynomial ring in which ML-KEM computes, the public-key encryption scheme at its core, the transformation that turns it into a secure key encapsulation mechanism, and finally the three standard parameter sets.
 
 ### 2.1 Key Encapsulation Mechanisms
 
-<!-- KEM vs public-key encryption; what KeyGen, Encaps and Decaps do. Refer to Fig. 1. -->
+A key encapsulation mechanism (KEM) is a public-key scheme whose only purpose is to establish a shared secret key between two parties. It consists of three algorithms. KeyGen produces an encapsulation key $\mathsf{ek}$, which is public, and a decapsulation key $\mathsf{dk}$, which is kept secret. Encaps takes $\mathsf{ek}$ and returns a fresh random shared key $K$ together with a ciphertext $c$ that encapsulates it. Decaps takes $\mathsf{dk}$ and $c$ and returns the same $K$. The shared key is then used by a fast symmetric cipher, for example the Advanced Encryption Standard in Galois/Counter Mode (AES-GCM), to protect the actual data.
 
-A key encapsulation mechanism (KEM) is a public-key scheme whose only purpose is to establish a shared secret key between two parties. It consists of three algorithms. KeyGen produces an encapsulation key `ek`, which is public, and a decapsulation key `dk`, which is kept secret. Encaps takes `ek` and returns a fresh random shared key `K` together with a ciphertext `c` that encapsulates it. Decaps takes `dk` and `c` and returns the same `K`. The shared key is then used by a fast symmetric cipher, for example the Advanced Encryption Standard in Galois/Counter Mode (AES-GCM), to protect the actual data.
-
-The difference from public-key encryption is that the sender does not choose the message: the key `K` is generated inside Encaps. This makes the interface simpler and harder to misuse, and it allows the security proof to treat `K` as uniformly random. Fig. 1 shows one key exchange between Alice and Bob. Only `ek` and `c` are sent over the network, so an eavesdropper sees nothing else. The price of quantum resistance is visible in the sizes: an ML-KEM-768 encapsulation key has 1184 B, while an X25519 public key used in today's elliptic-curve key exchange has only 32 B.
+The difference from public-key encryption is that the sender does not choose the message: the key $K$ is generated inside Encaps. This makes the interface simpler and harder to misuse, and it allows the security proof to treat $K$ as uniformly random. Fig. 1 shows one key exchange between Alice and Bob. Only $\mathsf{ek}$ and $c$ are sent over the network, so an eavesdropper sees nothing else. The price of quantum resistance is visible in the sizes: an ML-KEM-768 encapsulation key has 1184 B, while an X25519 public key used in today's elliptic-curve key exchange has only 32 B.
 
 ![Fig. 1](../viz/out/fig1_key_exchange.png)
 
-*Fig. 1. Key exchange with ML-KEM between Alice and Bob, with the sizes of the exchanged values for ML-KEM-512, ML-KEM-768 and ML-KEM-1024*
+*Fig. 1. Key exchange with ML-KEM between Alice and Bob, with the sizes of the exchanged values for ML-KEM-512, ML-KEM-768, and ML-KEM-1024*
 
 ### 2.2 Learning With Errors and Module-LWE
 
-<!-- LWE [3] -> Module-LWE [4]; why the noise makes the problem hard. Fig. 2 (toy LWE, q = 97). -->
+The Learning With Errors (LWE) problem was introduced by Regev [3]. Given a uniformly random public matrix $\mathbf{A}$ and a vector $\mathbf{b} = \mathbf{A}\mathbf{s} + \mathbf{e} \bmod q$, where $\mathbf{s}$ is a secret vector and $\mathbf{e}$ is a vector of small random errors, the task is to find $\mathbf{s}$. Without the error term, the problem is trivial: $\mathbf{b} = \mathbf{A}\mathbf{s}$ is an ordinary system of linear equations, which Gaussian elimination solves in polynomial time. The error term changes this completely.
 
-The Learning With Errors (LWE) problem was introduced by Regev [3]. Given a uniformly random public matrix `A` and a vector `b = A s + e mod q`, where `s` is a secret vector and `e` is a vector of small random errors, the task is to find `s`. Without the error term the problem is trivial: `b = A s` is an ordinary system of linear equations, which Gaussian elimination solves in polynomial time. The error term changes this completely.
-
-Fig. 2 shows a toy example with four equations, four unknowns and `q = 97`. Without noise (Fig. 2a), Gaussian elimination recovers the secret `(78, 8, 17, 22)` exactly. With errors of only −1, −1, +2 and +1 (Fig. 2b), the same procedure returns `(15, 0, 76, 71)`, which has nothing in common with the secret. Elimination multiplies the equations by inverses modulo `q`, so a small error in `b` turns into a uniformly random error in the result. An attacker who wants to use elimination therefore has to guess the whole error vector. If every error coefficient is zero with probability 6/16, as in ML-KEM, then for 768 unknowns the probability that all of them are zero is `(6/16)^768 ≈ 10^-327`. The best known attacks, based on lattice reduction, are much better than guessing, but their cost still grows exponentially with the dimension.
+Fig. 2a and Fig. 2b show a toy example with four equations, four unknowns, and $q = 97$. Without noise (Fig. 2a), Gaussian elimination recovers the secret $(78, 8, 17, 22)$ exactly. With errors of only $-1$, $-1$, $+2$, and $+1$ (Fig. 2b), the same procedure returns $(15, 0, 76, 71)$, which has nothing in common with the secret. Elimination multiplies the equations by inverses modulo $q$, so a small error in $\mathbf{b}$ turns into a uniformly random error in the result.
 
 ![Fig. 2a](../viz/out/lwe_1_without_noise.png)
+
+*Fig. 2a. Toy LWE example with four unknowns modulo 97 without noise, where Gaussian elimination recovers the secret*
+
 ![Fig. 2b](../viz/out/lwe_2_with_noise.png)
 
-*Fig. 2. Toy LWE example with four unknowns modulo 97: (a) without noise, Gaussian elimination recovers the secret; (b) with errors of at most 2, the recovered values are unrelated to the secret*
+*Fig. 2b. The same LWE example with errors of at most 2, where the values recovered by Gaussian elimination are unrelated to the secret*
 
-ML-KEM uses Module-LWE [4], a structured variant of the problem. The entries of `A`, `s` and `e` are not integers but polynomials with 256 coefficients, and `A` is a `k × k` matrix of such polynomials. One polynomial equation corresponds to 256 integer equations with a special structure, so the keys are much shorter than in plain LWE of the same dimension `k · 256`, while the best known attacks do not benefit noticeably from the structure.
+An attacker who wants to use elimination therefore has to guess the whole error vector. If every error coefficient is zero with probability $6/16$, as in ML-KEM, then for 768 unknowns the probability that all of them are zero is $(6/16)^{768} \approx 10^{-327}$. The best known attacks, based on lattice reduction, are much better than guessing, but their cost still grows exponentially with the dimension.
+
+ML-KEM uses Module-LWE [4], a structured variant of the problem. The entries of $\mathbf{A}$, $\mathbf{s}$, and $\mathbf{e}$ are not integers but polynomials with 256 coefficients, and $\mathbf{A}$ is a $k \times k$ matrix of such polynomials. One polynomial equation corresponds to 256 integer equations with a special structure, so the keys are much shorter than in plain LWE of the same dimension $256k$, while the best known attacks do not benefit noticeably from the structure.
 
 ### 2.3 The Polynomial Ring and the Number-Theoretic Transform
 
-<!-- R_q = Z_q[X]/(X^256 + 1), q = 3329, n = 256; NTT and why it makes multiplication fast. -->
+All computations in ML-KEM take place in the ring $R_q = \mathbb{Z}_q[X]/(X^{256} + 1)$ with the prime $q = 3329$. An element of $R_q$ is a polynomial of degree below 256 whose coefficients are integers modulo $q$. Addition is coefficient-wise. Multiplication is the usual product of polynomials followed by the reduction $X^{256} = -1$: every coefficient that would belong to $X^{256+i}$ is subtracted from the coefficient of $X^i$. Computed directly, this schoolbook multiplication needs $256^2 = 65{,}536$ coefficient products.
 
-All computations in ML-KEM take place in the ring `R_q = Z_q[X]/(X^256 + 1)` with the prime `q = 3329`. An element of `R_q` is a polynomial of degree below 256 whose coefficients are integers modulo `q`. Addition is coefficient-wise. Multiplication is the usual product of polynomials followed by the reduction `X^256 = −1`: every coefficient that would belong to `X^(256+i)` is subtracted from the coefficient of `X^i`. Computed directly, this schoolbook multiplication needs `256^2 = 65 536` coefficient products.
+The designers of ML-KEM chose the modulus so that multiplication can be done much faster. Since $q - 1 = 3328 = 13 \cdot 256$, the field $\mathbb{Z}_q$ contains a primitive 256th root of unity $\zeta = 17$. With its powers, the polynomial $X^{256} + 1$ splits into 128 factors of degree two, $X^2 - \zeta^{2\,\mathrm{BitRev}_7(i) + 1}$. The NTT maps a polynomial to its 128 remainders modulo these factors in $O(n \log n)$ operations, and in this representation a product of two polynomials reduces to 128 independent products of degree-one polynomials. A multiplication therefore costs two forward transforms, one cheap coefficient-wise product, and one inverse transform. ML-KEM goes further: it samples the matrix $\mathbf{A}$ directly in the NTT domain and stores $\mathbf{t}$ and $\mathbf{s}$ in that domain, so most transforms are never computed at all.
 
-The modulus was chosen so that multiplication can be done much faster. Since `q − 1 = 3328 = 13 · 256`, the field `Z_q` contains a primitive 256-th root of unity `ζ = 17`. With its powers the polynomial `X^256 + 1` splits into 128 factors of degree two, `X^2 − ζ^(2 BitRev7(i) + 1)`. The NTT maps a polynomial to its 128 remainders modulo these factors in `O(n log n)` operations, and in this representation a product of two polynomials reduces to 128 independent products of degree-one polynomials. A multiplication therefore costs two forward transforms, one cheap coefficient-wise product and one inverse transform. ML-KEM goes further and samples the matrix `A` directly in the NTT domain and stores `t` and `s` in that domain, so most transforms are never computed at all.
+### 2.4 K-PKE and the Fujisaki–Okamoto Transform
 
-### 2.4 K-PKE and the Fujisaki-Okamoto Transform
+The core of ML-KEM is a public-key encryption scheme called K-PKE. Its key generation samples the public matrix $\mathbf{A}$ from a 32-byte seed $\rho$, and a secret vector $\mathbf{s}$ and an error vector $\mathbf{e}$ with small coefficients from the centered binomial distribution (CBD). The public key is $\mathbf{t} = \mathbf{A}\mathbf{s} + \mathbf{e}$ together with $\rho$, which is exactly a Module-LWE instance, and the secret key is $\mathbf{s}$. To encrypt a 32-byte message $m$, the sender samples new small vectors $\mathbf{y}$ and $\mathbf{e}_1$ and a small polynomial $e_2$, and computes
 
-<!-- K-PKE KeyGen/Encrypt/Decrypt; message encoding on the circle Z_q (Fig. 3);
-     FO transform with implicit rejection. -->
+$$\mathbf{u} = \mathbf{A}^\top \mathbf{y} + \mathbf{e}_1, \qquad v = \mathbf{t}^\top \mathbf{y} + e_2 + \mu,$$
 
-The core of ML-KEM is a public-key encryption scheme called K-PKE. Its key generation samples the public matrix `A` from a 32-byte seed `ρ`, and a secret vector `s` and an error vector `e` with small coefficients from the centred binomial distribution (CBD). The public key is `t = A s + e` together with `ρ`, which is exactly a Module-LWE instance, and the secret key is `s`. To encrypt a 32-byte message `m`, the sender samples new small vectors `y`, `e1` and a small polynomial `e2`, and computes
+where $\mu$ encodes every bit of $m$ as one coefficient: bit 0 becomes 0 and bit 1 becomes $\lceil q/2 \rceil = 1665$. Before sending, $\mathbf{u}$ and $v$ are compressed to $d_u$ and $d_v$ bits per coefficient. The receiver computes $w = v - \mathbf{s}^\top \mathbf{u}$. Substituting $\mathbf{t}$ and $\mathbf{u}$, the large terms $\mathbf{s}^\top \mathbf{A}^\top \mathbf{y}$ cancel and
 
-`u = A^T y + e1`, `v = t^T y + e2 + μ`,
+$$w = \mu + \mathbf{e}^\top \mathbf{y} - \mathbf{s}^\top \mathbf{e}_1 + e_2 + \text{(rounding errors of the compression)},$$
 
-where `μ` encodes every bit of `m` as one coefficient: bit 0 becomes 0 and bit 1 becomes `⌈q/2⌉ = 1665`. Before sending, `u` and `v` are compressed to `du` and `dv` bits per coefficient. The receiver computes `w = v − s^T u`. Substituting `t` and `u`, the large terms `s^T A^T y` cancel and
+so $w$ is the message plus a small error. Each coefficient is decoded as 0 if it is closer to 0 and as 1 if it is closer to $q/2$. Decoding is correct as long as the total error of a coefficient stays below $q/4 \approx 832$.
 
-`w = μ + e^T y − s^T e1 + e2 + (rounding errors of the compression)`,
-
-so `w` is the message plus a small error. Each coefficient is decoded as 0 if it is closer to 0 and as 1 if it is closer to `q/2`. Decoding is correct as long as the total error of a coefficient stays below `q/4 ≈ 832`.
-
-This decoding is easiest to see on a circle, where an element `x` of `Z_q` is drawn at the angle `2πx/q`, so that 0 and `q/2` lie on opposite sides (Fig. 3a). The receiver's coefficients form two narrow clusters around 0 and `q/2`, and all 256 bits are decoded correctly. Fig. 3b shows why an eavesdropper cannot simply round the ciphertext in the same way. For them, the message in `v` is hidden not under a small error but under `t^T y`, which is uniformly distributed over the whole circle. Rounding `v` directly gives 127 correct bits out of 256, and subtracting `s'^T u` for a guessed key `s'` gives 126, both no better than tossing a coin. Only the owner of `s` can cancel the large term, and computing `s` from the public key means solving Module-LWE.
+This decoding is easiest to see on a circle, where an element $x$ of $\mathbb{Z}_q$ is drawn at the angle $2\pi x/q$, so that 0 and $q/2$ lie on opposite sides. Fig. 3a follows one ML-KEM-768 encryption: the encoded bits, the received coefficients of $w$, which form two narrow clusters around 0 and $q/2$, and the decoding by halves of the circle, in which all 256 bits are correct.
 
 ![Fig. 3a](../viz/out/message_encoding_768.png)
+
+*Fig. 3a. Message bits of one ML-KEM-768 encryption on the circle $\mathbb{Z}_q$: encoding, the received coefficients $w$, and decoding by halves of the circle*
+
+Fig. 3b shows why an eavesdropper cannot simply round the ciphertext in the same way. For them, the message in $v$ is hidden not under a small error but under $\mathbf{t}^\top \mathbf{y}$, which is uniformly distributed over the whole circle. Rounding $v$ directly gives 127 correct bits out of 256, and subtracting $\mathbf{s}'^\top \mathbf{u}$ for a guessed key $\mathbf{s}'$ gives 126, both no better than tossing a coin. Only the owner of $\mathbf{s}$ can cancel the large term, and computing $\mathbf{s}$ from the public key means solving Module-LWE.
+
 ![Fig. 3b](../viz/out/message_attacker_768.png)
 
-*Fig. 3. Message bits on the circle Z_q for one ML-KEM-768 encryption: (a) encoding, the received coefficients w and decoding by halves of the circle; (b) the receiver compared with an eavesdropper who rounds v directly or uses a guessed key*
+*Fig. 3b. The receiver compared with an eavesdropper who rounds $v$ directly or subtracts $\mathbf{s}'^\top \mathbf{u}$ for a guessed key $\mathbf{s}'$, for the same ML-KEM-768 ciphertext*
 
-K-PKE alone is secure only against passive attackers. An active attacker could send modified ciphertexts and learn about the secret key from whether decryption succeeds. ML-KEM therefore wraps K-PKE in a variant of the Fujisaki–Okamoto (FO) transform. Encaps chooses a random `m`, derives both the shared key and the encryption randomness from it as `(K, r) = G(m ‖ H(ek))`, and encrypts `m` with `r`. Decaps decrypts `m'`, derives `(K', r')` in the same way and encrypts `m'` again. If the result equals the received ciphertext, it returns `K'`. Otherwise it returns `J(z ‖ c)`, a pseudorandom key computed from a secret value `z` stored in `dk`. This implicit rejection gives the attacker no error message and no observable difference between valid and invalid ciphertexts, which makes ML-KEM secure against chosen-ciphertext attacks.
+K-PKE alone is secure only against passive attackers. An active attacker could send modified ciphertexts and learn about the secret key from whether decryption succeeds. ML-KEM therefore wraps K-PKE in a variant of the Fujisaki–Okamoto (FO) transform. Encaps chooses a random $m$, derives both the shared key and the encryption randomness from it as $(K, r) = G(m \,\|\, H(\mathsf{ek}))$, and encrypts $m$ with $r$. Decaps decrypts $m'$, derives $(K', r')$ in the same way, and encrypts $m'$ again. If the result equals the received ciphertext, it returns $K'$. Otherwise, it returns $J(z \,\|\, c)$, a pseudorandom key computed from a secret value $z$ stored in $\mathsf{dk}$. This implicit rejection gives the attacker no error message and no observable difference between valid and invalid ciphertexts, which makes ML-KEM secure against chosen-ciphertext attacks.
 
 ### 2.5 Parameter Sets
 
 *Table 1. ML-KEM parameter sets defined in FIPS 203 [1]*
 
-| Parameter set | k | η₁ | η₂ | du | dv | ek | dk | c | K |
+| Parameter set | $k$ | $\eta_1$ | $\eta_2$ | $d_u$ | $d_v$ | $\mathsf{ek}$ | $\mathsf{dk}$ | $c$ | $K$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ML-KEM-512 | 2 | 3 | 2 | 10 | 4 | 800 B | 1632 B | 768 B | 32 B |
 | ML-KEM-768 | 3 | 2 | 2 | 10 | 4 | 1184 B | 2400 B | 1088 B | 32 B |
 | ML-KEM-1024 | 4 | 2 | 2 | 11 | 5 | 1568 B | 3168 B | 1568 B | 32 B |
 
-Table 1 lists the three parameter sets. The module rank `k` sets the dimension of the underlying Module-LWE problem, `k · 256` = 512, 768 or 1024, and corresponds to NIST security categories one, three and five. The parameters `η1` and `η2` set the width of the noise; ML-KEM-512 uses wider noise in key generation (`η1 = 3`) to compensate for its smaller dimension. The parameters `du` and `dv` set how many bits per coefficient of `u` and `v` are sent, and therefore trade the ciphertext size against the compression error. With this background, Section 3 describes how we implemented each of these components.
+Table 1 lists the three parameter sets. The module rank $k$ sets the dimension of the underlying Module-LWE problem, $256k = 512$, 768, or 1024, and corresponds to NIST security categories one, three, and five. The parameters $\eta_1$ and $\eta_2$ set the width of the noise; ML-KEM-512 uses wider noise in key generation ($\eta_1 = 3$) to compensate for its smaller dimension. The parameters $d_u$ and $d_v$ set how many bits per coefficient of $\mathbf{u}$ and $v$ are sent, and therefore trade the ciphertext size against the compression error. With this background, Section 3 describes how we implemented each of these components.
 
 ## 3 Testbed Setup
 
-This section describes how the implementation was built. At first there is presentation of the software environment and the rules the team followed, then the structure of the repository and the development process. The following subsections describe the individual modules, each written and documented by its author, in the order in which data flows through ML-KEM.
-
-TODO: introduction of the section.
+This section describes how we built the implementation. We first present the software environment and the rules the team followed, and then the structure of the repository and the development process. The following subsections describe the individual modules, each written and documented by its author, in the order in which data flows through ML-KEM.
 
 ### 3.1 Environment and Tools
 
-The implementation was written in Python and depends on a single third-party library in production code, NumPy, which stores polynomials as integer arrays and allows coefficient-wise operations on whole polynomials and vectors at once. All other libraries were used only for testing, code quality or plotting, as summarised in Table 2.
-
-The implementation was written in Python and depends on a single third-party library in production code, NumPy, which stores polynomials as integer arrays and allows coefficient-wise operations on whole polynomials and vectors at once. All other libraries were used only for testing, code quality or plotting, as summarised in Table 2.
+We wrote the implementation in Python. Its production code depends on a single third-party library, NumPy, which stores polynomials as integer arrays and allows coefficient-wise operations on whole polynomials and vectors at once. We used all other libraries only for testing, code quality, or plotting, as summarized in Table 2.
 
 *Table 2. Software used in the project*
 
@@ -172,13 +169,13 @@ The implementation was written in Python and depends on a single third-party lib
 | --- | --- | --- |
 | Python | 3.12 (3.11 or later required) | Implementation language |
 | NumPy | 2.x | Polynomial arithmetic on `int64` arrays (the only dependency of `src/`) |
-| `hashlib` (standard library) | – | SHA3-256, SHA3-512, SHAKE128 and SHAKE256 |
+| `hashlib` (standard library) | – | Secure Hash Algorithm 3 (SHA-3) functions: SHA3-256, SHA3-512, SHAKE128, and SHAKE256 |
 | pytest | 8 or later | Unit and conformance tests |
 | kyber-py | 1.2.0 (pinned) | Reference implementation used as a test oracle [5] |
-| Ruff | 0.6 or later | Formatting |
-| Matplotlib | 3.8 or later | Figures in Section 4 |
+| Ruff | 0.6 or later | Linting and formatting |
+| Matplotlib | 3.8 or later | Figures in Sections 2 and 4 |
 
-The reference library kyber-py [5] is pinned to an exact version because several tests call its internal functions (for example the per-coefficient compression helpers and the generation of the public matrix), which may change between releases. It is imported only in the `tests/` directory, never in `src/`, so the implementation itself does not rely on it.
+We pinned the reference library kyber-py [5] to an exact version because several tests call its internal functions (for example, the per-coefficient compression helpers and the generation of the public matrix), which may change between releases. It is imported only in the `tests/` directory, never in `src/`, so the implementation itself does not rely on it.
 
 The environment is created with a virtual environment and the dependencies listed in `requirements.txt`:
 
@@ -190,7 +187,7 @@ pytest
 ruff check
 ```
 
-The team followed three rules throughout the project. First, production code in `src/` uses only NumPy and the Python standard library. Second, every function that has an equivalent in kyber-py is compared with it in the tests. Third, `ruff check`, `ruff format` and `pytest` are run before every commit, and every change enters the main branch through a pull request.
+We followed three rules throughout the project. First, production code in `src/` uses only NumPy and the Python standard library. Second, every function that has an equivalent in kyber-py is compared with it in the tests. Third, we run `ruff check`, `ruff format`, and `pytest` before every commit, and every change enters the main branch through a pull request.
 
 ### 3.2 Repository Structure and Development Process
 
@@ -201,25 +198,20 @@ TODO
 
 ### 3.3 Parameters and Hash Functions
 
-<!-- Author of params.py and crypto_primitives.py: constants, MLKEMParams, H, G, J, PRF, XOF. -->
+The module `params.py` holds the constants shared by the whole implementation: `N = 256`, `Q = 3329`, the root of unity `ZETA = 17`, and `N_INV = 3303`, the inverse of 128 modulo $q$ used at the end of the inverse NTT. A parameter set is an immutable data class `MLKEMParams` with the fields $k$, $\eta_1$, $\eta_2$, $d_u$, and $d_v$. The sizes of the keys and of the ciphertext are not stored but computed from these fields, $|\mathsf{ek}| = 384k + 32$, $|\mathsf{dk}| = 768k + 96$, and $|c| = 32(d_u k + d_v)$ bytes, so they cannot get out of sync with the parameters. The three standard sets of Table 1 are module-level instances, and the tests compare the computed sizes with the values given in FIPS 203.
 
-The module `params.py` holds the constants shared by the whole implementation: `N = 256`, `Q = 3329`, the root of unity `ZETA = 17` and `N_INV = 3303`, the inverse of 128 modulo `q` used at the end of the inverse NTT. A parameter set is an immutable data class `MLKEMParams` with the fields `k`, `η1`, `η2`, `du` and `dv`. The sizes of the keys and of the ciphertext are not stored but computed from these fields, `|ek| = 384k + 32`, `|dk| = 768k + 96` and `|c| = 32(du · k + dv)` bytes, so they cannot get out of sync with the parameters. The three standard sets of Table 1 are module-level instances, and the tests compare the computed sizes with the values given in FIPS 203.
+The module `crypto_primitives.py` implements the five symmetric functions of FIPS 203, Section 4.1, with the standard `hashlib` module: $H$ is SHA3-256, $G$ is SHA3-512 split into two 32-byte halves, $J$ is SHAKE256 with a 32-byte output, the pseudorandom function (PRF) $\mathrm{PRF}_\eta(s, b)$ is SHAKE256 of $s \,\|\, b$ with $64\eta$ bytes of output, and the extendable-output function (XOF) is SHAKE128. FIPS 203 describes the XOF as an object from which bytes are squeezed incrementally. We implemented it as a single call that returns a given number of bytes, which is equivalent because a longer SHAKE output always starts with the shorter one. One detail required particular care: in key generation, $G$ is applied to $d \,\|\, k$, not to $d$ alone. This domain separation was added in the final standard and is missing in the original Kyber, so an implementation that follows older descriptions produces different keys.
 
-The module `crypto_primitives.py` implements the five symmetric functions of FIPS 203, Section 4.1, with the standard `hashlib` module: `H` is SHA3-256, `G` is SHA3-512 split into two 32-byte halves, `J` is SHAKE256 with a 32-byte output, `PRF_η(s, b)` is SHAKE256 of `s ‖ b` with `64η` bytes of output, and `XOF` is SHAKE128. FIPS 203 describes the XOF as an object from which bytes are squeezed incrementally. We implemented it as a single call that returns a given number of bytes, which is equivalent because a longer SHAKE output always starts with the shorter one. One detail required particular care: in key generation `G` is applied to `d ‖ k`, not to `d` alone. This domain separation was added in the final standard and is missing in the original Kyber, so an implementation that follows older descriptions produces different keys.
-
-The same module is used by `sample_ntt` (FIPS 203, Algorithm 7), which expands the seed `ρ` into the entries of the public matrix directly in the NTT domain. The XOF input is `ρ ‖ j ‖ i`, with the column index first. Every three output bytes give two 12-bit candidates, and a candidate is accepted only if it is smaller than `q`, so that the result is uniform modulo `q`. We request 840 bytes at once, which yields 560 candidates of which about 455 are accepted on average, and we double the length in the rare case that fewer than 256 were accepted. The tests compare the whole `k × k` matrix with the one generated by kyber-py, which also detects a swap of the indices `i` and `j`.
+The same module is used by `sample_ntt` (FIPS 203, Algorithm 7), which expands the seed $\rho$ into the entries of the public matrix directly in the NTT domain. The XOF input is $\rho \,\|\, j \,\|\, i$, with the column index first. Every three output bytes give two 12-bit candidates, and a candidate is accepted only if it is smaller than $q$, so that the result is uniform modulo $q$. We request 840 bytes at once, which yields 560 candidates of which about 455 are accepted on average, and we double the length in the rare case that fewer than 256 were accepted. The tests compare the whole $k \times k$ matrix with the one generated by kyber-py, which also detects a swap of the indices $i$ and $j$.
 
 ### 3.4 Polynomial Arithmetic and the NTT
 
-<!-- Author of polynomial.py: schoolbook multiplication (phase 1), NTT, inverse NTT,
-     multiply_ntts, matvec, dot (phase 2). -->
-
-A polynomial is stored as a NumPy array of 256 integers of type `int64` in the range `[0, q)`, a vector as an array of shape `(k, 256)` and a matrix as an array of shape `(k, k, 256)`. Addition and subtraction are coefficient-wise operations followed by reduction modulo `q`. In the first phase of the project we multiplied polynomials with the schoolbook method: the function `schoolbook_mul` accumulates the full product of 511 coefficients and then subtracts its upper half from the lower half, which applies `X^256 = −1`. The accumulation must use 64-bit integers, because a single coefficient of the full product can reach `256 · (q − 1)^2 ≈ 2.8 · 10^9`, which does not fit into a 32-bit integer and would overflow silently. Matrix–vector and dot products were built from this function, which was enough to obtain a complete and correct prototype of K-PKE and ML-KEM.
+We store a polynomial as a NumPy array of 256 integers of type `int64` in the range $[0, q)$, a vector as an array of shape $(k, 256)$, and a matrix as an array of shape $(k, k, 256)$. Addition and subtraction are coefficient-wise operations followed by reduction modulo $q$. In the first phase of the project, we multiplied polynomials with the schoolbook method: the function `schoolbook_mul` accumulates the full product of 511 coefficients and then subtracts its upper half from the lower half, which applies $X^{256} = -1$. The accumulation must use 64-bit integers, because a single coefficient of the full product can reach $256 \cdot (q - 1)^2 \approx 2.8 \cdot 10^9$, which does not fit into a 32-bit integer and would overflow silently. Matrix–vector and dot products were built from this function, which was enough to obtain a complete and correct prototype of K-PKE and ML-KEM.
 
 <!-- TODO (Tymon): phase 2 - ZETAS, GAMMAS, ntt, inv_ntt, base_case_multiply, multiply_ntts,
      ntt_vec, matvec and dot on top of multiply_ntts. -->
 
-In the second phase the schoolbook multiplication was no longer used by K-PKE, but we kept it in the code as an independent oracle: the tests check that `inv_ntt(multiply_ntts(ntt(f), ntt(g)))` equals `schoolbook_mul(f, g)` for random polynomials.
+In the second phase, K-PKE no longer used the schoolbook multiplication, but we kept it in the code as an independent oracle: the tests check that `inv_ntt(multiply_ntts(ntt(f), ntt(g)))` equals `schoolbook_mul(f, g)` for random polynomials. This gives a check of the NTT that does not depend on kyber-py.
 
 ### 3.5 Compression and Byte Encoding
 
@@ -229,7 +221,7 @@ In the second phase the schoolbook multiplication was no longer used by K-PKE, b
 
 TODO
 
-### 3.6 Noise Sampling with the Centred Binomial Distribution
+### 3.6 Noise Sampling with the Centered Binomial Distribution
 
 <!-- Martyna, sample_poly_cbd in sampling.py: Algorithm 8, input 64*eta bytes from PRF,
      f = (ones in the first eta bits) - (ones in the next eta bits), mean 0, variance eta/2. -->
@@ -237,18 +229,18 @@ TODO
 TODO
 
 ### 3.7 K-PKE and ML-KEM
-Together, `src/pke.py` and `src/kem.py` form the top layer of our project, combining the lower-level modules from Sections 3.3–3.6 into a complete key-encapsulation mechanism. 
 
-In `src/pke.py`, we implement the three K-PKE functions from Section 2.4 and FIPS 203 (Algorithms 13–15) [1]. `k_pke_keygen` creates the matrix $\hat{A}$ and secret noise vectors, computes $\hat{t} = \hat{A} \circ \hat{s} + \hat{e}$ in the NTT domain (Section 2.3), and encodes both keys into bytes. `k_pke_encrypt` decodes the public key, adds fresh encryption noise to the message, and compresses the result into a ciphertext `c`. `k_pke_decrypt` decompresses `c`, removes the secret term $\hat{s}^\top \circ \mathrm{NTT}(u)$, and recovers the 32 B message.
+Together, `src/pke.py` and `src/kem.py` form the top layer of our project, combining the lower-level modules from Sections 3.3–3.6 into a complete key encapsulation mechanism. In `src/pke.py`, we implement the three K-PKE functions from Section 2.4 and FIPS 203 (Algorithms 13–15) [1]. `k_pke_keygen` creates the matrix $\hat{\mathbf{A}}$ and the secret noise vectors, computes $\hat{\mathbf{t}} = \hat{\mathbf{A}} \circ \hat{\mathbf{s}} + \hat{\mathbf{e}}$ in the NTT domain (Section 2.3), and encodes both keys into bytes. `k_pke_encrypt` decodes the public key, adds fresh encryption noise to the message, and compresses the result into a ciphertext $c$. `k_pke_decrypt` decompresses $c$, removes the secret term $\hat{\mathbf{s}}^\top \circ \mathrm{NTT}(\mathbf{u})$, and recovers the 32 B message.
 
-In `src/kem.py`, we build the full KEM from Sections 2.1 and 2.4 (Algorithms 16–21) on top of K-PKE [1]. We first define three deterministic `_internal` functions that take fixed seeds for testing. `ml_kem_keygen_internal` calls `k_pke_keygen` and joins `dk_pke`, `ek`, `H(ek)`, and `z` into the decapsulation key `dk`. `ml_kem_encaps_internal` derives the shared key $K$ and randomness $r$ from the message and public-key hash, then encrypts the message.
+In `src/kem.py`, we build the full KEM from Sections 2.1 and 2.4 (Algorithms 16–21) on top of K-PKE [1]. We first define three deterministic `_internal` functions that take fixed seeds for testing. `ml_kem_keygen_internal` calls `k_pke_keygen` and joins $\mathsf{dk}_{\mathrm{PKE}}$, $\mathsf{ek}$, $H(\mathsf{ek})$, and $z$ into the decapsulation key $\mathsf{dk}$. `ml_kem_encaps_internal` derives the shared key $K$ and the randomness $r$ from the message and the public-key hash, and then encrypts the message.
 
-`ml_kem_decaps_internal` implements the FO transform with implicit rejection (Section 2.4): it unpacks `dk`, decrypts the message, and re-encrypts it to get a candidate ciphertext $c'$. It also computes a fallback key $\bar{K} = J(z \| c)$ on every call. We compare $c$ and $c'$ with `secrets.compare_digest` and return $\bar{K}$ if they differ, so invalid ciphertexts fail silently.
+`ml_kem_decaps_internal` implements the FO transform with implicit rejection (Section 2.4): it unpacks $\mathsf{dk}$, decrypts the message, and re-encrypts it to get a candidate ciphertext $c'$. It also computes a fallback key $\bar{K} = J(z \,\|\, c)$ on every call. We compare $c$ and $c'$ with `secrets.compare_digest` and return $\bar{K}$ if they differ, so invalid ciphertexts fail silently.
 
-Next, we wrap these helpers in three public functions that add randomness and check all inputs against the sizes in Table 1 (Section 2.5) and FIPS 203 (Section 7) [1]. `ml_kem_keygen` draws fresh 32 B seeds `d` and `z` via `secrets.token_bytes`. `ml_kem_encaps` checks the length of `ek` and ensures every coefficient is below $q$ before drawing a random message. `ml_kem_decaps` checks the lengths of `c` and `dk` and verifies the stored hash $H(ek)$, raising `ValueError` on any error. In Section 4, we verify this implementation with tests and experiments.
+Next, we wrap these helpers in three public functions that add randomness and check all inputs against the sizes in Table 1 (Section 2.5) and FIPS 203 (Section 7) [1]. `ml_kem_keygen` draws fresh 32 B seeds $d$ and $z$ via `secrets.token_bytes`. `ml_kem_encaps` checks the length of $\mathsf{ek}$ and ensures that every coefficient is below $q$ before drawing a random message. `ml_kem_decaps` checks the lengths of $c$ and $\mathsf{dk}$ and verifies the stored hash $H(\mathsf{ek})$, raising `ValueError` on any error. In Section 4, we verify this implementation with tests and experiments.
 
 ## 4 Experiments
-In this section, we validate our ML-KEM implementation and study its empirical behavior. First, we check correctness and bit-for-bit conformance against `kyber-py` using our automated test suite (Section 4.1) [5]. Next, we examine the sampled noise, compression error, decryption noise, noise scaling limits, and execution times (Sections 4.2–4.6).
+
+In this section, we validate our ML-KEM implementation and study its empirical behavior. First, we check correctness and bit-for-bit conformance against kyber-py using our automated test suite (Section 4.1) [5]. Next, we examine the sampled noise, the compression error, the decryption noise, the noise scaling limits, and the execution times (Sections 4.2–4.6).
 
 ### 4.1 Unit and Conformance Tests
 
@@ -256,59 +248,63 @@ In this section, we validate our ML-KEM implementation and study its empirical b
 
 | Test file | Tests | What is checked |
 | --- | --- | --- |
-| `tests/test_params.py` | 2 | Primitive root, `N_INV`, and parameter-set sizes vs `kyber-py` |
-| `tests/test_crypto_primitives.py` | 23 | `H`, `G`, `J`, `PRF`, and `XOF` vs `kyber-py`, domain separation, input checks |
+| `tests/test_params.py` | 2 | Primitive root, `N_INV`, and parameter-set sizes vs. kyber-py |
+| `tests/test_crypto_primitives.py` | 23 | $H$, $G$, $J$, $\mathrm{PRF}$, and $\mathrm{XOF}$ vs. kyber-py, domain separation, input checks |
 | `tests/test_polynomial.py` | 50 | Ring addition, subtraction, negacyclic schoolbook multiplication, overflow safety |
-| `tests/test_ntt.py` | 53 | `ZETAS`/`GAMMAS`, NTT roundtrips, `multiply_ntts`, `dot`, and `matvec` vs `kyber-py` |
-| `tests/test_ntt_independent.py` | 25 | Oracle-free mathematical checks of NTT definition, linearity, and multiplication |
-| `tests/test_sampling.py` | 23 | `sample_poly_cbd` distribution and `sample_ntt` matrix indexing vs `kyber-py` |
-| `tests/test_compression.py` | 102 | Exhaustive `compress`/`decompress` bounds and `byte_encode`/`byte_decode` vs `kyber-py` |
-| `tests/test_pke.py` | 9 | K-PKE bit-for-bit parity with `kyber-py`, roundtrip, and determinism (all three variants) |
+| `tests/test_ntt.py` | 53 | `ZETAS`/`GAMMAS`, NTT round trips, `multiply_ntts`, `dot`, and `matvec` vs. kyber-py |
+| `tests/test_ntt_independent.py` | 25 | Oracle-free mathematical checks of the NTT definition, linearity, and multiplication |
+| `tests/test_sampling.py` | 23 | `sample_poly_cbd` distribution and `sample_ntt` matrix indexing vs. kyber-py |
+| `tests/test_compression.py` | 102 | Exhaustive `compress`/`decompress` bounds and `byte_encode`/`byte_decode` vs. kyber-py |
+| `tests/test_pke.py` | 9 | K-PKE bit-for-bit parity with kyber-py, round trip, and determinism (all three variants) |
 | `tests/test_kem.py` | 21 | ML-KEM bit-for-bit parity, bidirectional interoperability, implicit rejection, input checks |
-| `tests/test_primitives.py` | 3 | Environment smoke checks for NumPy, `hashlib`, and `kyber-py` |
+| `tests/test_primitives.py` | 3 | Environment smoke checks for NumPy, `hashlib`, and kyber-py |
 | **Total** | **311** | All 311 tests pass across ML-KEM-512, ML-KEM-768, and ML-KEM-1024 |
 
-Table 3 summarizes our `pytest` suite, where all 311 tests pass across ML-KEM-512, ML-KEM-768, and ML-KEM-1024. We verify every low-level module independently and also check `src/pke.py` and `src/kem.py` against `kyber-py` [5]. On fixed seeds, our internal functions produce `ek`, `dk`, `c`, and `K` that match `kyber-py` bit for bit. We also run bidirectional interoperability tests: keys from our code work with `kyber-py` encapsulation, and keys from `kyber-py` work with our encapsulation.
+Table 3 summarizes our pytest suite, in which all 311 tests pass across ML-KEM-512, ML-KEM-768, and ML-KEM-1024. We verify every low-level module independently and also check `src/pke.py` and `src/kem.py` against kyber-py [5]. On fixed seeds, our internal functions produce $\mathsf{ek}$, $\mathsf{dk}$, $c$, and $K$ that match kyber-py bit for bit. We also run bidirectional interoperability tests: keys from our code work with kyber-py encapsulation, and keys from kyber-py work with our encapsulation.
 
-Because a simple roundtrip test can pass even if the FO transform is broken, we test implicit rejection directly. We flip one bit in a valid ciphertext and confirm that `ml_kem_decaps` returns the exact fallback key $J(z \| c)$, matching `kyber-py` [5]. Finally, we test all input checks from Section 7 of FIPS 203 [1]. Both `ml_kem_encaps` and `ml_kem_decaps` raise `ValueError` on wrong key or ciphertext lengths, on non-canonical coefficients ($\ge 3329$) in `ek`, and on a corrupted hash inside `dk`.
+Because a simple round-trip test can pass even if the FO transform is broken, we test implicit rejection directly. We flip one bit in a valid ciphertext and confirm that `ml_kem_decaps` returns the exact fallback key $J(z \,\|\, c)$, matching kyber-py [5]. Finally, we test all input checks from Section 7 of FIPS 203 [1]. Both `ml_kem_encaps` and `ml_kem_decaps` raise `ValueError` on wrong key or ciphertext lengths, on non-canonical coefficients ($\ge 3329$) in $\mathsf{ek}$, and on a corrupted hash inside $\mathsf{dk}$.
 
 ### 4.2 Distribution of the Sampled Noise
 
-<!-- Martyna, Fig. 4 (plan item 2, viz/out/fig2_cbd.png): what we measure, parameters, result,
-     conclusion.
-     ![Fig. 4](viz/out/fig2_cbd.png)
+<!-- Martyna, Fig. 4 (fig2_cbd.png): what we measure, parameters, result, conclusion.
+     ![Fig. 4](../viz/out/fig2_cbd.png)
+
      *Fig. 4. ...* -->
 
 TODO
 
 ### 4.3 Compression Error
 
-<!-- Martyna, Fig. 5 (plan item 3, viz/out/fig3_compression.png) and Table 4.
-     ![Fig. 5](viz/out/fig3_compression.png)
+<!-- Martyna, Fig. 5 (fig3_compression.png) and Table 4.
+     ![Fig. 5](../viz/out/fig3_compression.png)
+
      *Fig. 5. ...*
+
      *Table 4. ...* -->
 
 TODO
 
 ### 4.4 Noise During Decryption
 
-<!-- Kacper, Fig. 6 (plan item 5): real coefficients of w = v - s^T u on the circle Z_q and as a
-     histogram; all points within the q/4 margin. -->
+In this experiment, we measure how large the decryption error is and where it comes from. As derived in Section 2.4, the error of a coefficient of $w$ is the sum of five terms: the product $\mathbf{e}^\top \mathbf{y}$ of the key error and the encryption randomness, the product $-\mathbf{s}^\top \mathbf{e}_1$ of the secret key and the encryption error, the error $e_2$, the rounding error of $v$, and the secret key times the rounding error of $\mathbf{u}$. To observe these terms separately, the script `viz/kpke_internals.py` repeats K-PKE key generation, encryption, and decryption with the internal values exposed. For every run, it checks that the encapsulation key, the ciphertext, and the decrypted message are identical byte for byte to those produced by `src/pke.py`, and that the five terms add up exactly to $w - \mu$. We ran 100 encryptions with random seeds for each parameter set, which gives 25,600 coefficients per set.
 
-In this experiment we measure how large the decryption error is and where it comes from. As derived in Section 2.4, the error of a coefficient of `w` is the sum of five terms: the product `e^T y` of the key error and the encryption randomness, the product `−s^T e1` of the secret key and the encryption error, the error `e2`, the rounding error of `v` and the secret key times the rounding error of `u`. To observe these terms separately, the script `viz/kpke_internals.py` repeats K-PKE key generation, encryption and decryption with the internal values exposed. For every run it checks that the encapsulation key, the ciphertext and the decrypted message are identical byte for byte to those produced by `src/pke.py`, and that the five terms add up exactly to `w − μ`. We ran 100 encryptions with random seeds for each parameter set, which gives 25 600 coefficients per set.
-
-Fig. 6a shows the five terms for ML-KEM-768. The two products have a bell shape and reach about ±120, because every coefficient of a product is a sum of `256k` small products. The error `e2` is a single CBD sample and never exceeds 2. The rounding error of `v` is spread uniformly up to `q/2^(dv+1) ≈ 104`, as expected from rounding to four bits. Fig. 6b shows the sum of all five terms against the decoding limit `q/4 = 832`. The largest error we observed was 261, less than a third of the limit, and no message bit was decoded incorrectly.
+Fig. 6a shows the five terms for ML-KEM-768. The two products have a bell shape and reach about $\pm 120$, because every coefficient of a product is a sum of $256k$ small products. The error $e_2$ is a single CBD sample and never exceeds 2. The rounding error of $v$ is spread uniformly up to $q/2^{d_v+1} \approx 104$, as expected from rounding to four bits.
 
 ![Fig. 6a](../viz/out/noise_1_ingredients_768.png)
+
+*Fig. 6a. The five terms of the decryption error of ML-KEM-768, measured separately over 100 encryptions*
+
+Fig. 6b shows the sum of all five terms against the decoding limit $q/4 = 832$. The largest error we observed was 261, less than a third of the limit, and no message bit was decoded incorrectly. This margin is what allows the receiver to round $w$ safely, as described in Section 2.4.
+
 ![Fig. 6b](../viz/out/noise_2_total_768.png)
 
-*Fig. 6. Decryption error of ML-KEM-768 over 100 encryptions: (a) the five error terms separately; (b) their sum against the limit q/4, beyond which a bit is decoded incorrectly*
+*Fig. 6b. Total decryption error of ML-KEM-768 over 100 encryptions against the limit $q/4$, beyond which a bit is decoded incorrectly*
 
-Table 5 summarises the same measurement for all three parameter sets. ML-KEM-1024 has the smallest total error despite the largest dimension, because it sends `u` and `v` with one more bit per coefficient (`du = 11`, `dv = 5`), which halves the rounding error of `v`. ML-KEM-512 has the largest error because of its wider key noise (`η1 = 3`). In all cases the error stays far below the limit, in line with the decryption failure probabilities of about `2^-139`, `2^-165` and `2^-175` stated in FIPS 203 [1]. When we multiplied all the noise (`s`, `e`, `y`, `e1` and `e2`) by a factor of three, the error exceeded the limit and about 2.5% of the bits were decoded incorrectly. Section 4.5 studies this effect systematically.
+Table 5 summarizes the same measurement for all three parameter sets. ML-KEM-1024 has the smallest total error despite the largest dimension, because it sends $\mathbf{u}$ and $v$ with one more bit per coefficient ($d_u = 11$, $d_v = 5$), which halves the rounding error of $v$. ML-KEM-512 has the largest error because of its wider key noise ($\eta_1 = 3$). In all cases, the error stays far below the limit, in line with the decryption failure probabilities of about $2^{-139}$, $2^{-165}$, and $2^{-175}$ stated in FIPS 203 [1]. When we multiplied all the noise ($\mathbf{s}$, $\mathbf{e}$, $\mathbf{y}$, $\mathbf{e}_1$, and $e_2$) by a factor of three, the error exceeded the limit and about 2.5% of the bits were decoded incorrectly. Section 4.5 studies this effect systematically.
 
-*Table 5. Largest absolute value of each error term and of the total decryption error over 25 600 coefficients (100 encryptions)*
+*Table 5. Largest absolute value of each error term and of the total decryption error over 25,600 coefficients (100 encryptions)*
 
-| Parameter set | `e^T y` | `−s^T e1` | `e2` | rounding of `v` | `s^T` × rounding of `u` | Total | Std. dev. of total | Wrong bits |
+| Parameter set | $\mathbf{e}^\top \mathbf{y}$ | $-\mathbf{s}^\top \mathbf{e}_1$ | $e_2$ | Rounding of $v$ | $\mathbf{s}^\top \times$ rounding of $\mathbf{u}$ | Total | Std. dev. of total | Wrong bits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ML-KEM-512 | 124 | 111 | 2 | 104 | 106 | 281 | 79.0 | 0 |
 | ML-KEM-768 | 119 | 117 | 2 | 104 | 126 | 261 | 76.7 | 0 |
@@ -316,46 +312,47 @@ Table 5 summarises the same measurement for all three parameter sets. ML-KEM-102
 
 ### 4.5 Increasing the Noise Until Decryption Fails
 
-In Section 4.4, normal decryption noise stayed well inside the $q/4$ margin. Here, we test how much extra noise ML-KEM-512 can tolerate before decryption fails. In `viz/noise_scaling.py`, we multiply the sampled error polynomials $e$, $e_1$, and $e_2$ by an integer scaling factor modulo $q$ while keeping $s$ and $y$ unchanged, then run `k_pke_keygen`, `k_pke_encrypt`, and `k_pke_decrypt`.
-
-![Fig. 7a](viz/out/noise_circles.png)
-
-*Fig. 7a. Decrypted coefficients w on the circle Z_q in ML-KEM-512 for noise factors 1, 4, 8, and 16*
+In Section 4.4, normal decryption noise stayed well inside the $q/4$ margin. Here, we test how much extra noise ML-KEM-512 can tolerate before decryption fails. In `viz/noise_scaling.py`, we multiply the sampled error polynomials $\mathbf{e}$, $\mathbf{e}_1$, and $e_2$ by an integer scaling factor modulo $q$ while keeping $\mathbf{s}$ and $\mathbf{y}$ unchanged, and then run `k_pke_keygen`, `k_pke_encrypt`, and `k_pke_decrypt`.
 
 Fig. 7a shows the decrypted coefficients $w$ on the circle $\mathbb{Z}_q$ (Section 2.4) for noise factors 1, 4, 8, and 16. At factors 1 and 4, points for bits 0 and 1 stay far from the decision boundaries at $q/4$ and $3q/4$, so every bit decodes correctly. At factor 8, the clusters nearly touch the boundaries, and at factor 16 many points cross over and appear in black as misdecoded bits.
 
-![Fig. 7b](viz/out/noise_error_curve.png)
+![Fig. 7a](../viz/out/noise_circles.png)
 
-*Fig. 7b. Mean decryption bit error rate (BER) in ML-KEM-512 as a function of the noise scaling factor across 30 trials*
+*Fig. 7a. Decrypted coefficients $w$ on the circle $\mathbb{Z}_q$ in ML-KEM-512 for noise factors 1, 4, 8, and 16*
 
-To quantify this transition, we measure the mean bit error rate (BER) across 30 trials (256 bits each) for integer factors from 1 to 40. As Fig. 7b shows, the BER stays at 0.00% up to factor 5, meaning standard ML-KEM-512 has a large safety margin against decryption errors. The first errors appear at factor 6 (0.10% BER) and climb steeply to 23.96% at factor 16. Above factor 35, the BER settles near 50% (50.01% at factor 36 and 50.55% at factor 40), where the recovered bits are no better than random guesses.
+To quantify this transition, we measure the mean bit error rate (BER) across 30 trials (256 bits each) for integer factors from 1 to 40. As Fig. 7b shows, the BER stays at 0.00% up to factor 5, which means that standard ML-KEM-512 has a large safety margin against decryption errors. The first errors appear at factor 6 (0.10% BER) and climb steeply to 23.96% at factor 16. Above factor 35, the BER settles near 50% (50.01% at factor 36 and 50.55% at factor 40), where the recovered bits are no better than random guesses.
+
+![Fig. 7b](../viz/out/noise_error_curve.png)
+
+*Fig. 7b. Mean decryption bit error rate in ML-KEM-512 as a function of the noise scaling factor across 30 trials*
 
 ### 4.6 Performance
-In `viz/performance.py`, we measure the execution times of `ml_kem_keygen`, `ml_kem_encaps`, and `ml_kem_decaps` across our three parameter sets. We use `time.perf_counter()` over 200 measured runs after 10 warmup runs and report the mean and standard deviation. Here, we compare only our own variants with each other to see how runtime scales with the security level.
 
-![Fig. 8](viz/out/performance.png)
+In `viz/performance.py`, we measure the execution times of `ml_kem_keygen`, `ml_kem_encaps`, and `ml_kem_decaps` across our three parameter sets. We use `time.perf_counter()` over 200 measured runs after 10 warm-up runs and report the mean and the standard deviation. Here, we compare only our own variants with each other to see how the running time scales with the security level.
+
+![Fig. 8](../viz/out/performance.png)
 
 *Fig. 8. Mean execution times and standard deviations of KeyGen, Encaps, and Decaps across the three ML-KEM variants (200 runs)*
 
-As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-KEM-512 to ML-KEM-1024 because the public matrix $\hat{A}$ has $k \times k$ polynomials. Mean KeyGen, Encaps, and Decaps times rise from 4.22 ms, 4.96 ms, and 7.57 ms for ML-KEM-512 to 5.05 ms, 6.19 ms, and 8.81 ms for ML-KEM-768, and reach 7.75 ms, 9.10 ms, and 12.51 ms for ML-KEM-1024. In every variant, Decaps is the slowest operation because the FO transform re-encrypts the recovered message inside decapsulation. In Section 5, we summarize our findings, discuss the limitations of this implementation, and outline future work.
+As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-KEM-512 to ML-KEM-1024, because the public matrix $\hat{\mathbf{A}}$ has $k \times k$ polynomials. Mean KeyGen, Encaps, and Decaps times rise from 4.22 ms, 4.96 ms, and 7.57 ms for ML-KEM-512 to 5.05 ms, 6.19 ms, and 8.81 ms for ML-KEM-768, and reach 7.75 ms, 9.10 ms, and 12.51 ms for ML-KEM-1024. In every variant, Decaps is the slowest operation, because the FO transform re-encrypts the recovered message inside decapsulation. The standard deviations are large compared with the means, since a pure-Python implementation is sensitive to timing noise from the operating system and the interpreter, so the individual values should be read as indicative rather than exact. In Section 5, we summarize our findings, discuss the limitations of this implementation, and outline future work.
 
 ## 5 Conclusions
 
-<!-- Moja propozycja Martyna. Luknij, pozmieniaj, mozesz nawet podmienic na swoja wersje. Zrob  jak uważasz bo wkoncu nasza wspolna czesc -->
+<!-- Tymon's proposal for Martyna to review and edit (joint section). -->
 
-In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform. Every module uses clear, readable code that maps directly to the algorithms in the specification.
+In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform.
 
-We achieved our main goal of bit-for-bit conformance with FIPS 203. All 311 tests in our `pytest` suite pass, confirming exact bit-for-bit parity and bidirectional interoperability with `kyber-py` [5], proper implicit rejection, and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
+We achieved our main goal of bit-for-bit conformance with FIPS 203. All 311 tests in our pytest suite pass, confirming exact bit-for-bit parity and bidirectional interoperability with kyber-py [5], correct implicit rejection, and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, a bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
 
 Despite these results, our implementation is strictly educational and is not ready for production use. It does not run in constant time: the Python interpreter, NumPy operations, and the `if`-based key selection in `ml_kem_decaps_internal` can leak timing information. In addition, pure-Python NTT loops are much slower than low-level implementations, and we do not zeroize secret keys in memory.
 
-We see several promising directions for further development of this project. Rewriting the performance-critical routines in C or Rust could bring constant-time execution with branchless key selection and hardware acceleration. Integrating official NIST Known Answer Tests (KAT) from the Automated Cryptographic Validation Protocol (ACVP) test vectors [8] would also add an independent check alongside `kyber-py`. Finally, the same Module-LWE and NTT foundation opens the door to implementing the companion post-quantum signature standard, Module-Lattice-Based Digital Signature Algorithm (ML-DSA, FIPS 204) [7].
+We see several promising directions for further development of this project. Rewriting the performance-critical routines in C or Rust could bring constant-time execution with branchless key selection and hardware acceleration. Integrating the official NIST Known Answer Tests (KAT) from the Automated Cryptographic Validation Protocol (ACVP) test vectors [8] would also add an independent check alongside kyber-py. Finally, the same Module-LWE and NTT foundation opens the door to implementing the companion post-quantum signature standard, the Module-Lattice-Based Digital Signature Algorithm (ML-DSA, FIPS 204) [7].
 
 ## References
 
 [1] National Institute of Standards and Technology, "Module-Lattice-Based Key-Encapsulation Mechanism Standard," FIPS 203, Aug. 2024, doi: 10.6028/NIST.FIPS.203.
 
-[2] J. Bos, L. Ducas, E. Kiltz, T. Lepoint, V. Lyubashevsky, J. M. Schanck, P. Schwabe, G. Seiler and D. Stehlé, "CRYSTALS – Kyber: A CCA-Secure Module-Lattice-Based KEM," in Proc. IEEE European Symposium on Security and Privacy (EuroS&P), pp. 353–367, 2018, doi: 10.1109/EuroSP.2018.00032.
+[2] J. Bos, L. Ducas, E. Kiltz, T. Lepoint, V. Lyubashevsky, J. M. Schanck, P. Schwabe, G. Seiler, and D. Stehlé, "CRYSTALS – Kyber: A CCA-Secure Module-Lattice-Based KEM," in Proc. IEEE European Symposium on Security and Privacy (EuroS&P), pp. 353–367, 2018, doi: 10.1109/EuroSP.2018.00032.
 
 [3] O. Regev, "On Lattices, Learning with Errors, Random Linear Codes, and Cryptography," in Proc. 37th ACM Symposium on Theory of Computing (STOC), pp. 84–93, 2005, doi: 10.1145/1060590.1060603.
 
