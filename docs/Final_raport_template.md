@@ -187,15 +187,9 @@ In `src/kem.py`, we build the full KEM from Sections 2.1 and 2.4 (Algorithms 16â
 Next, we wrap these helpers in three public functions that add randomness and check all inputs against the sizes in Table 1 (Section 2.5) and FIPS 203 (Section 7) [1]. `ml_kem_keygen` draws fresh 32 B seeds `d` and `z` via `secrets.token_bytes`. `ml_kem_encaps` checks the length of `ek` and ensures every coefficient is below $q$ before drawing a random message. `ml_kem_decaps` checks the lengths of `c` and `dk` and verifies the stored hash $H(ek)$, raising `ValueError` on any error. In Section 4, we verify this implementation with tests and experiments.
 
 ## 4 Experiments
-
-<!-- Tymon: a few sentences of introduction (what is validated and in which order). -->
-
 In this section, we validate our ML-KEM implementation and study its empirical behavior. First, we check correctness and bit-for-bit conformance against `kyber-py` using our automated test suite (Section 4.1) [5]. Next, we examine the sampled noise, compression error, decryption noise, noise scaling limits, and execution times (Sections 4.2â€“4.6).
 
 ### 4.1 Unit and Conformance Tests
-
-<!-- Tymon: what the tests cover (bit-for-bit vs kyber-py, interoperability, implicit rejection,
-     input checks) and Table 3. Numbers below are from `pytest` on main (311 passed). -->
 
 *Table 3. Test files and what they check*
 
@@ -257,6 +251,7 @@ Fig. 7a shows the decrypted coefficients $w$ on the circle $\mathbb{Z}_q$ (Secti
 *Fig. 7b. Mean decryption bit error rate (BER) in ML-KEM-512 as a function of the noise scaling factor across 30 trials*
 
 To quantify this transition, we measure the mean bit error rate (BER) across 30 trials (256 bits each) for integer factors from 1 to 40. As Fig. 7b shows, the BER stays at 0.00% up to factor 5, meaning standard ML-KEM-512 has a large safety margin against decryption errors. The first errors appear at factor 6 (0.10% BER) and climb steeply to 23.96% at factor 16. Above factor 35, the BER settles near 50% (50.01% at factor 36 and 50.55% at factor 40), where the recovered bits are no better than random guesses.
+
 ### 4.6 Performance
 In `viz/performance.py`, we measure the execution times of `ml_kem_keygen`, `ml_kem_encaps`, and `ml_kem_decaps` across our three parameter sets. We use `time.perf_counter()` over 200 measured runs after 10 warmup runs and report the mean and standard deviation. Here, we compare only our own variants with each other to see how runtime scales with the security level.
 
