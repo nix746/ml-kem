@@ -306,18 +306,19 @@ Because a simple roundtrip test can pass even if the FO transform is broken, we 
 
 ### 4.2 Distribution of the Sampled Noise
 
-<!-- Martyna, Fig. 4 (plan item 2, viz/out/fig2_cbd.png): what we measure, parameters, result,
-     conclusion.
-     ![Fig. 4](viz/out/fig2_cbd.png)
-     *Fig. 4. ...* -->
+This experiment checks that the noise produced by `sample_poly_cbd` follows the distribution specified in FIPS 203 [1]. We sampled 1000 polynomials for each η ∈ {2, 3}, that is 256,000 coefficients each, feeding the function with PRF output exactly as K-PKE does: four random 32-byte seeds σ and the counters N = 0, …, 249. The seed of the random generator is fixed, so the experiment gives the same result on every run.
 
-TODO
+![Fig. 4](../viz/out/fig2_cbd.png)
+
+*Fig. 4. Relative frequency of the coefficients returned by sample_poly_cbd (bars) and the theoretical centred binomial distribution C(2η, η + x)/4^η (black marks) for η = 2 and η = 3*
+
+Fig. 4 shows that the sampled frequencies agree with the theoretical probabilities for every value: the largest difference is 0.0018, which is consistent with random variation for this sample size. The measured mean is 0.0004 for η = 2 and 0.0045 for η = 3, and the measured variance is 0.999 and 1.503, against the theoretical values 0 and η/2 = 1 and 1.5. No coefficient lies outside [−η, η]. The noise is therefore small, symmetric around zero and distributed as specified, which is the property on which both the correctness of decryption and the hardness of Module-LWE rely. The next experiment adds the second source of error in a ciphertext, the rounding introduced by compression.
 
 ### 4.3 Compression Error
 
 This experiment measures the error introduced by compression for every coefficient. We applied Compress_d followed by Decompress_d to all 3329 values x ∈ Z_q for d ∈ {1, 4, 10, 11} and measured the error (x′ − x) mod± q on the circle Z_q.
 
-![Fig. 1](../viz/out/fig3_compression.png)
+![Fig. 5](../viz/out/fig3_compression.png)
 
 *Fig. 5. Top: the round trip Decompress_d(Compress_d(x)) for all x ∈ Z_q, with a zoom on d = 10 and d = 11. Bottom: the rounding error for each d, with the bound ⌈q / 2^(d+1)⌋ shown as dashed lines*
 
