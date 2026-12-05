@@ -184,7 +184,7 @@ The environment is created with a virtual environment and the dependencies liste
 
 ```text
 python -m venv .venv
-.venv\Scripts\Activate.ps1        (Windows; source .venv/bin/activate on Linux and macOS)
+.venv\Scripts\Activate.ps1 (Windows; source .venv/bin/activate on Linux and macOS)
 pip install -r requirements.txt
 pytest
 ruff check
@@ -194,10 +194,27 @@ The team followed three rules throughout the project. First, production code in 
 
 ### 3.2 Repository Structure and Development Process
 
-<!-- Martyna: modules mirror the sections of FIPS 203; two phases (schoolbook prototype -> NTT and
-     bit-for-bit conformance); docs/CONTRACT.md (shapes, int64 in [0, q), bit order, ValueError). -->
+The modules of the repository mirror the sections of FIPS 203 [1], so that every function can be checked against the algorithm it implements:
 
-TODO
+```text
+ml-kem/
+├── src/
+│   ├── params.py             Constants n = 256, q = 3329 and the three parameter sets (FIPS 203, Section 8)
+│   ├── crypto_primitives.py  Hash functions H, G, J, PRF and XOF (Section 4.1)
+│   ├── polynomial.py         Arithmetic in R_q and the NTT (Section 4.3)
+│   ├── sampling.py           SampleNTT and SamplePolyCBD (Section 4.2.2)
+│   ├── compress.py           Compress, Decompress, ByteEncode and ByteDecode (Section 4.2.1)
+│   ├── pke.py                K-PKE: KeyGen, Encrypt and Decrypt (Section 5)
+│   └── kem.py                ML-KEM: KeyGen, Encaps and Decaps (Sections 6 and 7)
+├── tests/                    One test file per module, kyber-py as the oracle
+├── viz/                      Scripts that produce the figures of Section 4
+├── docs/CONTRACT.md          Shared conventions between modules
+└── demo.py                   Step-by-step walkthrough of one key exchange
+```
+
+The work was split into two phases. In the first phase each team member implemented one group of modules and the scheme was assembled with ordinary (schoolbook) polynomial multiplication, with the goal that decapsulation recovers the encapsulated key for all three parameter sets. In the second phase the multiplication was replaced by the number-theoretic transform (NTT) and the outputs were made identical, bit for bit, to those of kyber-py for the same input seeds.
+
+The interfaces were fixed in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range [0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
 
 ### 3.3 Parameters and Hash Functions
 
@@ -223,18 +240,33 @@ In the second phase the schoolbook multiplication was no longer used by K-PKE, b
 
 ### 3.5 Compression and Byte Encoding
 
-<!-- Martyna, compress.py: Compress/Decompress (FIPS 203, Section 4.2.1), integer arithmetic,
-     error bound; ByteEncode/ByteDecode (Algorithms 5 and 6), BitsToBytes/BytesToBits (Algorithms
-     3 and 4), reduction mod q for d = 12 and the encapsulation-key check; input validation. -->
+The module `compress.py` converts polynomials between their arithmetic form and the byte strings that form keys and ciphertexts. It implements the four functions of FIPS 203, Section 4.2.1 [1], together with the bit conversions of Algorithms 3 and 4 on which they rely.
 
-TODO
+**Compression.** A coefficient x ∈ Z_q needs 12 bits. ML-KEM reduces most ciphertext coefficients to d bits with
+
+```latex
+\mathrm{Compress}_d(x) = \left\lceil \frac{2^d}{q} \, x \right\rfloor \bmod 2^d,
+\qquad
+\mathrm{Decompress}_d(y) = \left\lceil \frac{q}{2^d} \, y \right\rfloor
+```
+
+for d ∈ {1, 4, 5, 10, 11}. Viewing Z_q as a circle divided into 2^d equal arcs, Compress_d returns the index of the nearest arc and Decompress_d returns its centre. The round trip therefore loses information, but the error is bounded by ⌈q / 2^(d+1)⌋, which is 832, 104, 52, 2 and 1 for the five values of d. Both functions are evaluated with integer arithmetic only: the rounding ⌈a / q⌋ is computed as ⌊(a + ⌊q/2⌋) / q⌋, which is exact because q is odd, and the reduction mod 2^d is a bit mask. Both functions accept a single polynomial or a whole vector of polynomials.
+
+**Byte encoding.** ByteEncode_d (Algorithm 5) writes the d bits of each of the 256 coefficients one after another, least significant bit first, and packs the resulting 256d bits into 32d bytes. ByteDecode_d (Algorithm 6) reverses the process. The implementation extracts all bits at once with NumPy broadcasting, as bit j of coefficient i is ⌊F[i] / 2^j⌋ mod 2. For d = 12, used for keys, ByteDecode reduces every 12-bit value modulo q, as required by FIPS 203. This reduction is what makes the encapsulation-key check of Section 7.2 possible: a key that contains a value of 3329 or more does not survive the round trip ByteEncode_12(ByteDecode_12(ek)) unchanged and is rejected.
+
+**Input validation.** Every function checks its parameter d, the shape of its input, the range of its values and the length of byte strings, and raises `ValueError` otherwise. Without these checks a value that does not fit into d bits would be truncated silently and the error would only appear later as a mismatching shared key.
 
 ### 3.6 Noise Sampling with the Centred Binomial Distribution
 
-<!-- Martyna, sample_poly_cbd in sampling.py: Algorithm 8, input 64*eta bytes from PRF,
-     f = (ones in the first eta bits) - (ones in the next eta bits), mean 0, variance eta/2. -->
+The function `sample_poly_cbd` in `sampling.py` implements SamplePolyCBD_η (FIPS 203, Algorithm 8) [1], which produces the small noise polynomials s, e, e₁, e₂ and y of K-PKE. Its input is 64η bytes of output of the pseudorandom function PRF_η, that is 512η bits. For every coefficient it takes 2η consecutive bits and returns the number of ones among the first η bits minus the number of ones among the next η bits:
 
-TODO
+```latex
+f_i = \sum_{j=0}^{\eta-1} b_{2i\eta + j} \;-\; \sum_{j=0}^{\eta-1} b_{2i\eta + \eta + j} \pmod q
+```
+
+Both sums follow the binomial distribution Bin(η, ½), so every coefficient lies in [−η, η], has mean 0 and variance η/2, and takes the value x with probability C(2η, η + x) / 2^(2η). This centred binomial distribution (CBD) approximates the discrete Gaussian noise of the learning with errors (LWE) problem [3] using only bit counting, without floating-point arithmetic. ML-KEM uses η = 3 for s, e and y in ML-KEM-512 and η = 2 in all other cases.
+
+The implementation reuses `bytes_to_bits` from `compress.py`, reshapes the bits into a 256 × 2η array and sums its two halves row by row. Negative values are returned in canonical form, for example −1 as 3328.
 
 ### 3.7 K-PKE and ML-KEM
 Together, `src/pke.py` and `src/kem.py` form the top layer of our project, combining the lower-level modules from Sections 3.3–3.6 into a complete key-encapsulation mechanism. 
