@@ -315,12 +315,24 @@ TODO
 
 ### 4.3 Compression Error
 
-<!-- Martyna, Fig. 5 (plan item 3, viz/out/fig3_compression.png) and Table 4.
-     ![Fig. 5](viz/out/fig3_compression.png)
-     *Fig. 5. ...*
-     *Table 4. ...* -->
+This experiment measures the error introduced by compression for every coefficient. We applied Compress_d followed by Decompress_d to all 3329 values x ∈ Z_q for d ∈ {1, 4, 10, 11} and measured the error (x′ − x) mod± q on the circle Z_q.
 
-TODO
+![Fig. 1](../viz/out/fig3_compression.png)
+
+*Fig. 5. Top: the round trip Decompress_d(Compress_d(x)) for all x ∈ Z_q, with a zoom on d = 10 and d = 11. Bottom: the rounding error for each d, with the bound ⌈q / 2^(d+1)⌋ shown as dashed lines*
+
+The round trip in Fig. 5 is a staircase with 2^d levels around the line y = x. For d = 1 only the two values 0 and 1665 remain, which is how a message bit is decoded. The maximum error is 832, 104, 2 and 1 for d = 1, 4, 10 and 11, exactly the bound given in Table 4, so the bound is tight and never exceeded.
+
+*Table 4. Compression parameters and measured error over all 3329 values of x*
+
+| d | Levels 2^d | Step q / 2^d | Bound ⌈q / 2^(d+1)⌋ | Measured maximum error |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 1664.50 | 832 | 832 |
+| 4 | 16 | 208.06 | 104 | 104 |
+| 10 | 1024 | 3.25 | 2 | 2 |
+| 11 | 2048 | 1.63 | 1 | 1 |
+
+Each bit removed doubles the error, which explains the choice of parameters in ML-KEM. The vector u is compressed to du = 10 or 11 bits, because its error is later multiplied by the secret key, while v, whose error is added only once, is compressed to dv = 4 or 5 bits. With these choices the ciphertext of ML-KEM-768 takes 1088 B instead of 1536 B. Compression thus reduces the ciphertext size at the cost of a small and strictly bounded error, which adds to the noise shown in Fig. 4.
 
 ### 4.4 Noise During Decryption
 
