@@ -30,7 +30,7 @@ from params import ML_KEM_512, Q  # noqa: E402
 OUT_DIR = Path(__file__).resolve().parent / "out"
 PARAMS = ML_KEM_512
 CIRCLE_FACTORS = [1, 4, 8, 16]
-FACTOR_STEP = 2
+FACTOR_STEP = 1
 MAX_FACTOR = 40
 TRIALS = 30
 SEED = 42

@@ -244,8 +244,19 @@ TODO
 
 ### 4.5 Increasing the Noise Until Decryption Fails
 
-<!-- Tymon, Fig. 7 (plan item 6): scaling e, e1, e2 by 1, 2, 4, 8, ...; circles and the curve
-     "noise factor -> % of wrong message bits". -->
+In Section 4.4, normal decryption noise stayed well inside the $q/4$ margin. Here, we test how much extra noise ML-KEM-512 can tolerate before decryption fails. In `viz/noise_scaling.py`, we multiply the sampled error polynomials $e$, $e_1$, and $e_2$ by an integer scaling factor modulo $q$ while keeping $s$ and $y$ unchanged, then run `k_pke_keygen`, `k_pke_encrypt`, and `k_pke_decrypt`.
+
+![Fig. 7a](viz/out/noise_circles.png)
+
+*Fig. 7a. Decrypted coefficients w on the circle Z_q in ML-KEM-512 for noise factors 1, 4, 8, and 16*
+
+Fig. 7a shows the decrypted coefficients $w$ on the circle $\mathbb{Z}_q$ (Section 2.4) for noise factors 1, 4, 8, and 16. At factors 1 and 4, points for bits 0 and 1 stay far from the decision boundaries at $q/4$ and $3q/4$, so every bit decodes correctly. At factor 8, the clusters nearly touch the boundaries, and at factor 16 many points cross over and appear in black as misdecoded bits.
+
+![Fig. 7b](viz/out/noise_error_curve.png)
+
+*Fig. 7b. Mean decryption bit error rate (BER) in ML-KEM-512 as a function of the noise scaling factor across 30 trials*
+
+To quantify this transition, we measure the mean bit error rate (BER) across 30 trials (256 bits each) for integer factors from 1 to 40. As Fig. 7b shows, the BER stays at 0.00% up to factor 5, meaning standard ML-KEM-512 has a large safety margin against decryption errors. The first errors appear at factor 6 (0.10% BER) and climb steeply to 23.96% at factor 16. Above factor 35, the BER settles near 50% (50.01% at factor 36 and 50.55% at factor 40), where the recovered bits are no better than random guesses.
 
 TODO
 
@@ -254,7 +265,13 @@ TODO
 <!-- Tymon, Fig. 8 (plan item 8): KeyGen / Encaps / Decaps times for the three parameter sets,
      time.perf_counter(), 200 runs. Compare only our variants with each other. -->
 
-TODO
+In `viz/performance.py`, we measure the execution times of `ml_kem_keygen`, `ml_kem_encaps`, and `ml_kem_decaps` across our three parameter sets. We use `time.perf_counter()` over 200 measured runs after 10 warmup runs and report the mean and standard deviation. Here, we compare only our own variants with each other to see how runtime scales with the security level.
+
+![Fig. 8](viz/out/performance.png)
+
+*Fig. 8. Mean execution times and standard deviations of KeyGen, Encaps, and Decaps across the three ML-KEM variants (200 runs)*
+
+As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-KEM-512 to ML-KEM-1024 because the public matrix $\hat{A}$ has $k \times k$ polynomials. Mean KeyGen, Encaps, and Decaps times rise from 4.22 ms, 4.96 ms, and 7.57 ms for ML-KEM-512 to 5.05 ms, 6.19 ms, and 8.81 ms for ML-KEM-768, and reach 7.75 ms, 9.10 ms, and 12.51 ms for ML-KEM-1024. In every variant, Decaps is the slowest operation because the FO transform re-encrypts the recovered message inside decapsulation. In Section 5, we summarize our findings, discuss the limitations of this implementation, and outline future work.
 
 ## 5 Conclusions
 
