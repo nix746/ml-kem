@@ -257,14 +257,7 @@ Fig. 7a shows the decrypted coefficients $w$ on the circle $\mathbb{Z}_q$ (Secti
 *Fig. 7b. Mean decryption bit error rate (BER) in ML-KEM-512 as a function of the noise scaling factor across 30 trials*
 
 To quantify this transition, we measure the mean bit error rate (BER) across 30 trials (256 bits each) for integer factors from 1 to 40. As Fig. 7b shows, the BER stays at 0.00% up to factor 5, meaning standard ML-KEM-512 has a large safety margin against decryption errors. The first errors appear at factor 6 (0.10% BER) and climb steeply to 23.96% at factor 16. Above factor 35, the BER settles near 50% (50.01% at factor 36 and 50.55% at factor 40), where the recovered bits are no better than random guesses.
-
-TODO
-
 ### 4.6 Performance
-
-<!-- Tymon, Fig. 8 (plan item 8): KeyGen / Encaps / Decaps times for the three parameter sets,
-     time.perf_counter(), 200 runs. Compare only our variants with each other. -->
-
 In `viz/performance.py`, we measure the execution times of `ml_kem_keygen`, `ml_kem_encaps`, and `ml_kem_decaps` across our three parameter sets. We use `time.perf_counter()` over 200 measured runs after 10 warmup runs and report the mean and standard deviation. Here, we compare only our own variants with each other to see how runtime scales with the security level.
 
 ![Fig. 8](viz/out/performance.png)
