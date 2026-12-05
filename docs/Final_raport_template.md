@@ -268,26 +268,30 @@ As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-
 
 ## 5 Conclusions
 
-<!-- Tymon and Martyna, 10 pts.
-     - Contribution: a from-scratch ML-KEM in Python, bit-for-bit identical to kyber-py.
-     - Was the goal achieved (311 tests, interoperability, results of Section 4).
-     - Limitations: not constant time, Python performance, not for production use.
-     - Future work: constant-time implementation, ML-DSA, NIST KAT vectors, ACVP. -->
+<!-- Moja propozycja Martyna. Luknij, pozmieniaj, mozesz nawet podmienic na swoja wersje. Zrob  jak uważasz bo wkoncu nasza wspolna czesc -->
 
-TODO
+In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform. Every module uses clear, readable code that maps directly to the algorithms in the specification.
+
+We achieved our main goal of bit-for-bit conformance with FIPS 203. All 311 tests in our `pytest` suite pass, confirming exact bit-for-bit parity and bidirectional interoperability with `kyber-py` [5], proper implicit rejection, and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
+
+Despite these results, our implementation is strictly educational and is not ready for production use. It does not run in constant time: the Python interpreter, NumPy operations, and the `if`-based key selection in `ml_kem_decaps_internal` can leak timing information. In addition, pure-Python NTT loops are much slower than low-level implementations, and we do not zeroize secret keys in memory.
+
+We see several promising directions for further development of this project. Rewriting the performance-critical routines in C or Rust could bring constant-time execution with branchless key selection and hardware acceleration. Integrating official NIST Known Answer Tests (KAT) from the Automated Cryptographic Validation Protocol (ACVP) test vectors [8] would also add an independent check alongside `kyber-py`. Finally, the same Module-LWE and NTT foundation opens the door to implementing the companion post-quantum signature standard, Module-Lattice-Based Digital Signature Algorithm (ML-DSA, FIPS 204) [7].
 
 ## References
 
-<!-- Tymon: check every entry, add page numbers / DOIs, keep the numbering used in the text. -->
-
 [1] National Institute of Standards and Technology, "Module-Lattice-Based Key-Encapsulation Mechanism Standard," FIPS 203, Aug. 2024, doi: 10.6028/NIST.FIPS.203.
 
-[2] J. Bos, L. Ducas, E. Kiltz, T. Lepoint, V. Lyubashevsky, J. M. Schanck, P. Schwabe, G. Seiler and D. Stehlé, "CRYSTALS – Kyber: A CCA-Secure Module-Lattice-Based KEM," in Proc. IEEE European Symposium on Security and Privacy (EuroS&P), 2018.
+[2] J. Bos, L. Ducas, E. Kiltz, T. Lepoint, V. Lyubashevsky, J. M. Schanck, P. Schwabe, G. Seiler and D. Stehlé, "CRYSTALS – Kyber: A CCA-Secure Module-Lattice-Based KEM," in Proc. IEEE European Symposium on Security and Privacy (EuroS&P), pp. 353–367, 2018, doi: 10.1109/EuroSP.2018.00032.
 
-[3] O. Regev, "On Lattices, Learning with Errors, Random Linear Codes, and Cryptography," in Proc. 37th ACM Symposium on Theory of Computing (STOC), 2005.
+[3] O. Regev, "On Lattices, Learning with Errors, Random Linear Codes, and Cryptography," in Proc. 37th ACM Symposium on Theory of Computing (STOC), pp. 84–93, 2005, doi: 10.1145/1060590.1060603.
 
-[4] A. Langlois and D. Stehlé, "Worst-Case to Average-Case Reductions for Module Lattices," Designs, Codes and Cryptography, vol. 75, no. 3, 2015.
+[4] A. Langlois and D. Stehlé, "Worst-Case to Average-Case Reductions for Module Lattices," Designs, Codes and Cryptography, vol. 75, no. 3, pp. 565–599, 2015, doi: 10.1007/s10623-014-9938-4.
 
 [5] G. Pope, "kyber-py: A pure Python implementation of ML-KEM (FIPS 203) and CRYSTALS-Kyber," version 1.2.0. [Online]. Available: https://github.com/GiacomoPope/kyber-py
 
-[6] National Institute of Standards and Technology, "Post-Quantum Cryptography," [Online]. Available: https://csrc.nist.gov/projects/post-quantum-cryptography
+[6] National Institute of Standards and Technology, "Post-Quantum Cryptography." [Online]. Available: https://csrc.nist.gov/projects/post-quantum-cryptography
+
+[7] National Institute of Standards and Technology, "Module-Lattice-Based Digital Signature Standard," FIPS 204, Aug. 2024, doi: 10.6028/NIST.FIPS.204.
+
+[8] National Institute of Standards and Technology, "ACVP-Server: Automated Cryptographic Validation Protocol Test Vectors." [Online]. Available: https://github.com/usnistgov/ACVP-Server
