@@ -15,8 +15,8 @@ from params import Q  # noqa: E402
 
 OUT = ROOT / "viz" / "out" / "fig3_compression.png"
 
-D_VALUES = [1, 4, 10, 11]
-COLORS = {1: "tab:blue", 4: "tab:orange", 10: "tab:green", 11: "tab:red"}
+D_VALUES = [1, 4, 5, 10, 11]
+COLORS = {1: "tab:blue", 4: "tab:orange", 5: "tab:purple", 10: "tab:green", 11: "tab:red"}
 ZOOM = (1000, 1020)
 
 ALL_X = np.arange(Q)
@@ -93,7 +93,7 @@ def draw_error(ax: plt.Axes, d: int) -> None:
         ax.axhline(sign * bound, linestyle="--", color="black", linewidth=1, zorder=3)
     ax.set_xlim(0, Q - 1)
     ax.set_ylim(-1.35 * bound, 1.35 * bound)
-    ax.set_title(f"d = {d}: max |error| {np.abs(error).max()}, bound ±{bound}", fontsize=10)
+    ax.set_title(f"d = {d}\nmax |error| {np.abs(error).max()}, bound ±{bound}", fontsize=10)
     ax.set_xlabel("x")
     style(ax)
 
@@ -104,7 +104,7 @@ def draw_error(ax: plt.Axes, d: int) -> None:
 
 
 def main() -> None:
-    fig = plt.figure(figsize=(11, 8.5))
+    fig = plt.figure(figsize=(13, 8.5))
     grid = fig.add_gridspec(2, len(D_VALUES), height_ratios=[1.6, 1])
 
     draw_round_trip(fig.add_subplot(grid[0, :]))
@@ -114,7 +114,7 @@ def main() -> None:
         if col == 0:
             ax.set_ylabel("error  x' − x  (mod± q)")
 
-    fig.suptitle("Compression Error for d = 1, 4, 10, 11 (all 3329 values of x)", fontsize=14)
+    fig.suptitle("Compression Error for d = 1, 4, 5, 10, 11 (all 3329 values of x)", fontsize=14)
     fig.tight_layout()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT, dpi=200)

@@ -17,6 +17,7 @@ from polynomial import (
 )
 from sampling import sample_ntt, sample_poly_cbd
 
+
 def k_pke_keygen(params: MLKEMParams, d: bytes) -> tuple[bytes, bytes]:
     """Generates the encryption key ek_pke and decryption key dk_pke (Algorithm 13)."""
     k = params.k

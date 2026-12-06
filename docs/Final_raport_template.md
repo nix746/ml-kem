@@ -57,15 +57,11 @@
 =====================================================================================================
 -->
 
-**Authors:** Kacper, Martyna, Tymon <!-- TODO: full names, group, course, date -->
+**Authors:** Tymon Woźniak, Martyna Peukert, Kacper Ślęzak <!-- TODO: group, course, date -->
 
 ## Abstract
 
-<!-- TODO (Kacper / all, at the end): 150-200 words. Problem (quantum computers break RSA/ECC),
-     what we did (ML-KEM from FIPS 203 in Python, bit-for-bit identical to kyber-py for all three
-     parameter sets), how we verified it (311 tests, interoperability), and the main findings of the
-     experiments (noise is small, compression error is bounded, decryption starts to fail only when
-     the errors are scaled up about six times). -->
+Large quantum computers would break the key exchanges based on RSA and elliptic curves that protect today's Internet traffic. NIST has therefore standardized ML-KEM (FIPS 203), a key encapsulation mechanism whose security rests on the Module Learning With Errors problem. In this project, we implemented ML-KEM from scratch in Python and NumPy for all three parameter sets, ML-KEM-512, ML-KEM-768, and ML-KEM-1024, first with schoolbook polynomial multiplication and then with the number-theoretic transform. A suite of 311 tests shows that our keys, ciphertexts, and shared secrets are identical bit for bit to those of the reference library kyber-py, that the two implementations interoperate in both directions, and that implicit rejection and the input checks of FIPS 203 work as specified. Our experiments confirm that the sampled noise follows the centered binomial distribution and that the compression error never exceeds its theoretical bound. The decryption error stayed at most 281, far below the limit of 832 at which a message bit is decoded incorrectly, and decryption started to fail only when the errors were scaled up six times. One operation takes 4 to 13 ms, and the implementation is educational, not constant-time.
 
 ## 1 Introduction
 
@@ -225,40 +221,41 @@ The same module is used by `sample_ntt` (FIPS 203, Algorithm 7), which expands t
 
 We store a polynomial as a NumPy array of 256 integers of type `int64` in the range $[0, q)$, a vector as an array of shape $(k, 256)$, and a matrix as an array of shape $(k, k, 256)$. Addition and subtraction are coefficient-wise operations followed by reduction modulo $q$. In the first phase of the project, we multiplied polynomials with the schoolbook method: the function `schoolbook_mul` accumulates the full product of 511 coefficients and then subtracts its upper half from the lower half, which applies $X^{256} = -1$. The accumulation must use 64-bit integers, because a single coefficient of the full product can reach $256 \cdot (q - 1)^2 \approx 2.8 \cdot 10^9$, which does not fit into a 32-bit integer and would overflow silently. Matrix–vector and dot products were built from this function, which was enough to obtain a complete and correct prototype of K-PKE and ML-KEM.
 
-<!-- TODO (Tymon): phase 2 - ZETAS, GAMMAS, ntt, inv_ntt, base_case_multiply, multiply_ntts,
-     ntt_vec, matvec and dot on top of multiply_ntts. -->
+In the second phase, we implemented the NTT exactly as in FIPS 203, Algorithms 9–12 [1]. The constants are computed once when the module is loaded: `ZETAS[i]` $= \zeta^{\mathrm{BitRev}_7(i)} \bmod q$ for the butterflies and `GAMMAS[i]` $= \zeta^{2\,\mathrm{BitRev}_7(i)+1} \bmod q$ for the products, with $\zeta = 17$. The function `ntt` runs seven layers of butterflies with lengths $\ell = 128, 64, \ldots, 2$, each of which replaces a pair $(f_j, f_{j+\ell})$ with $(f_j + \zeta f_{j+\ell},\; f_j - \zeta f_{j+\ell})$. Its result is not a list of 256 evaluations but 128 polynomials of degree one, the remainders of $f$ modulo $X^2 - \gamma_i$. The function `inv_ntt` runs the same layers in reverse order with the inverse butterflies and finally multiplies every coefficient by $128^{-1} \bmod q = 3303$.
 
-In the second phase, K-PKE no longer used the schoolbook multiplication, but we kept it in the code as an independent oracle: the tests check that `inv_ntt(multiply_ntts(ntt(f), ntt(g)))` equals `schoolbook_mul(f, g)` for random polynomials. This gives a check of the NTT that does not depend on kyber-py.
+In the NTT domain, `multiply_ntts` multiplies the 128 pairs independently with `base_case_multiply`, which computes $(a_0 + a_1 X)(b_0 + b_1 X) \bmod (X^2 - \gamma_i) = (a_0 b_0 + a_1 b_1 \gamma_i) + (a_0 b_1 + a_1 b_0) X$. On top of it, `dot` adds up the products of two vectors of polynomials, `matvec` applies `dot` to every row of $\hat{\mathbf{A}}$, `transpose` swaps the indices of the matrix for the product $\hat{\mathbf{A}}^\top \hat{\mathbf{y}}$ in encryption, and `ntt_vec` and `inv_ntt_vec` transform whole vectors. K-PKE calls only these functions, so a product of two polynomials costs at most three transforms of $7 \cdot 128 = 896$ butterflies each and 128 small products, instead of 65,536 coefficient products.
+
+After this change, K-PKE no longer used the schoolbook multiplication, but we kept it in the code as an independent oracle: the tests check that `inv_ntt(multiply_ntts(ntt(f), ntt(g)))` equals `schoolbook_mul(f, g)` for random polynomials. This gives a check of the NTT that does not depend on kyber-py.
 
 ### 3.5 Compression and Byte Encoding
 
 The module `compress.py` converts polynomials between their arithmetic form and the byte strings that form keys and ciphertexts. It implements the four functions of FIPS 203, Section 4.2.1 [1], together with the bit conversions of Algorithms 3 and 4 on which they rely.
 
-**Compression.** A coefficient x ∈ Z_q needs 12 bits. ML-KEM reduces most ciphertext coefficients to d bits with
+**Compression.** A coefficient $x \in \mathbb{Z}_q$ needs 12 bits. ML-KEM reduces most ciphertext coefficients to $d$ bits with
 
-```latex
+$$
 \mathrm{Compress}_d(x) = \left\lceil \frac{2^d}{q} \, x \right\rfloor \bmod 2^d,
 \qquad
 \mathrm{Decompress}_d(y) = \left\lceil \frac{q}{2^d} \, y \right\rfloor
-```
+$$
 
-for d ∈ {1, 4, 5, 10, 11}. Viewing Z_q as a circle divided into 2^d equal arcs, Compress_d returns the index of the nearest arc and Decompress_d returns its centre. The round trip therefore loses information, but the error is bounded by ⌈q / 2^(d+1)⌋, which is 832, 104, 52, 2 and 1 for the five values of d. Both functions are evaluated with integer arithmetic only: the rounding ⌈a / q⌋ is computed as ⌊(a + ⌊q/2⌋) / q⌋, which is exact because q is odd, and the reduction mod 2^d is a bit mask. Both functions accept a single polynomial or a whole vector of polynomials.
+for $d \in \{1, 4, 5, 10, 11\}$. Viewing $\mathbb{Z}_q$ as a circle divided into $2^d$ equal arcs, $\mathrm{Compress}_d$ returns the index of the nearest arc and $\mathrm{Decompress}_d$ returns its center. The round trip therefore loses information, but the error is bounded by $\lceil q / 2^{d+1} \rfloor$, which is 832, 104, 52, 2, and 1 for the five values of $d$. Both functions are evaluated with integer arithmetic only: the rounding $\lceil a / q \rfloor$ is computed as $\lfloor (a + \lfloor q/2 \rfloor) / q \rfloor$, which is exact because $q$ is odd, and the reduction modulo $2^d$ is a bit mask. Both functions accept a single polynomial or a whole vector of polynomials.
 
-**Byte encoding.** ByteEncode_d (Algorithm 5) writes the d bits of each of the 256 coefficients one after another, least significant bit first, and packs the resulting 256d bits into 32d bytes. ByteDecode_d (Algorithm 6) reverses the process. The implementation extracts all bits at once with NumPy broadcasting, as bit j of coefficient i is ⌊F[i] / 2^j⌋ mod 2. For d = 12, used for keys, ByteDecode reduces every 12-bit value modulo q, as required by FIPS 203. This reduction is what makes the encapsulation-key check of Section 7.2 possible: a key that contains a value of 3329 or more does not survive the round trip ByteEncode_12(ByteDecode_12(ek)) unchanged and is rejected.
+**Byte encoding.** $\mathrm{ByteEncode}_d$ (Algorithm 5) writes the $d$ bits of each of the 256 coefficients one after another, least significant bit first, and packs the resulting $256d$ bits into $32d$ bytes. $\mathrm{ByteDecode}_d$ (Algorithm 6) reverses the process. The implementation extracts all bits at once with NumPy broadcasting, as bit $j$ of coefficient $i$ is $\lfloor F[i] / 2^j \rfloor \bmod 2$. For $d = 12$, used for keys, $\mathrm{ByteDecode}_{12}$ reduces every 12-bit value modulo $q$, as required by FIPS 203. This reduction is what makes the encapsulation-key check of Section 7.2 possible: a key that contains a value of 3329 or more does not survive the round trip $\mathrm{ByteEncode}_{12}(\mathrm{ByteDecode}_{12}(\mathsf{ek}))$ unchanged and is rejected.
 
-**Input validation.** Every function checks its parameter d, the shape of its input, the range of its values and the length of byte strings, and raises `ValueError` otherwise. Without these checks a value that does not fit into d bits would be truncated silently and the error would only appear later as a mismatching shared key.
+**Input validation.** Every function checks its parameter $d$, the shape of its input, the range of its values, and the length of byte strings, and raises `ValueError` otherwise. Without these checks, a value that does not fit into $d$ bits would be truncated silently, and the error would only appear later as a mismatching shared key.
 
 ### 3.6 Noise Sampling with the Centered Binomial Distribution
 
-The function `sample_poly_cbd` in `sampling.py` implements SamplePolyCBD_η (FIPS 203, Algorithm 8) [1], which produces the small noise polynomials s, e, e₁, e₂ and y of K-PKE. Its input is 64η bytes of output of the pseudorandom function PRF_η, that is 512η bits. For every coefficient it takes 2η consecutive bits and returns the number of ones among the first η bits minus the number of ones among the next η bits:
+The function `sample_poly_cbd` in `sampling.py` implements $\mathrm{SamplePolyCBD}_\eta$ (FIPS 203, Algorithm 8) [1], which produces the small noise polynomials $\mathbf{s}$, $\mathbf{e}$, $\mathbf{e}_1$, $e_2$, and $\mathbf{y}$ of K-PKE. Its input is $64\eta$ bytes of output of the pseudorandom function $\mathrm{PRF}_\eta$, that is, $512\eta$ bits. For every coefficient, it takes $2\eta$ consecutive bits and returns the number of ones among the first $\eta$ bits minus the number of ones among the next $\eta$ bits:
 
-```latex
+$$
 f_i = \sum_{j=0}^{\eta-1} b_{2i\eta + j} \;-\; \sum_{j=0}^{\eta-1} b_{2i\eta + \eta + j} \pmod q
-```
+$$
 
-Both sums follow the binomial distribution Bin(η, ½), so every coefficient lies in [−η, η], has mean 0 and variance η/2, and takes the value x with probability C(2η, η + x) / 2^(2η). This centred binomial distribution (CBD) approximates the discrete Gaussian noise of the learning with errors (LWE) problem [3] using only bit counting, without floating-point arithmetic. ML-KEM uses η = 3 for s, e and y in ML-KEM-512 and η = 2 in all other cases.
+Both sums follow the binomial distribution $\mathrm{Bin}(\eta, \tfrac{1}{2})$, so every coefficient lies in $[-\eta, \eta]$, has mean 0 and variance $\eta/2$, and takes the value $x$ with probability $\binom{2\eta}{\eta + x} / 2^{2\eta}$. This centered binomial distribution (CBD) approximates the discrete Gaussian noise of the learning with errors (LWE) problem [3] using only bit counting, without floating-point arithmetic. ML-KEM uses $\eta = 3$ for $\mathbf{s}$, $\mathbf{e}$, and $\mathbf{y}$ in ML-KEM-512 and $\eta = 2$ in all other cases.
 
-The implementation reuses `bytes_to_bits` from `compress.py`, reshapes the bits into a 256 × 2η array and sums its two halves row by row. Negative values are returned in canonical form, for example −1 as 3328.
+The implementation reuses `bytes_to_bits` from `compress.py`, reshapes the bits into a $256 \times 2\eta$ array, and sums its two halves row by row. Negative values are returned in canonical form, for example, $-1$ as 3328.
 
 ### 3.7 K-PKE and ML-KEM
 
@@ -298,34 +295,35 @@ Because a simple round-trip test can pass even if the FO transform is broken, we
 
 ### 4.2 Distribution of the Sampled Noise
 
-This experiment checks that the noise produced by `sample_poly_cbd` follows the distribution specified in FIPS 203 [1]. We sampled 1000 polynomials for each η ∈ {2, 3}, that is 256,000 coefficients each, feeding the function with PRF output exactly as K-PKE does: four random 32-byte seeds σ and the counters N = 0, …, 249. The seed of the random generator is fixed, so the experiment gives the same result on every run.
+This experiment checks that the noise produced by `sample_poly_cbd` follows the distribution specified in FIPS 203 [1]. We sampled 1000 polynomials for each $\eta \in \{2, 3\}$, that is, 256,000 coefficients each, feeding the function with PRF output exactly as K-PKE does: four random 32-byte seeds $\sigma$ and the counters $N = 0, \ldots, 249$. The seed of the random generator is fixed, so the experiment gives the same result on every run.
 
 ![Fig. 4](../viz/out/fig2_cbd.png)
 
-*Fig. 4. Relative frequency of the coefficients returned by sample_poly_cbd (bars) and the theoretical centred binomial distribution C(2η, η + x)/4^η (black marks) for η = 2 and η = 3*
+*Fig. 4. Relative frequency of the coefficients returned by `sample_poly_cbd` (bars) and the theoretical centered binomial distribution $\binom{2\eta}{\eta + x}/4^\eta$ (black marks) for $\eta = 2$ and $\eta = 3$*
 
-Fig. 4 shows that the sampled frequencies agree with the theoretical probabilities for every value: the largest difference is 0.0018, which is consistent with random variation for this sample size. The measured mean is 0.0004 for η = 2 and 0.0045 for η = 3, and the measured variance is 0.999 and 1.503, against the theoretical values 0 and η/2 = 1 and 1.5. No coefficient lies outside [−η, η]. The noise is therefore small, symmetric around zero and distributed as specified, which is the property on which both the correctness of decryption and the hardness of Module-LWE rely. The next experiment adds the second source of error in a ciphertext, the rounding introduced by compression.
+Fig. 4 shows that the sampled frequencies agree with the theoretical probabilities for every value: the largest difference is 0.0018, which is consistent with random variation for this sample size. The measured mean is 0.0004 for $\eta = 2$ and 0.0045 for $\eta = 3$, and the measured variance is 0.999 and 1.503, against the theoretical values 0 and $\eta/2 = 1$ and $1.5$. No coefficient lies outside $[-\eta, \eta]$. The noise is therefore small, symmetric around zero, and distributed as specified, which is the property on which both the correctness of decryption and the hardness of Module-LWE rely. The next experiment adds the second source of error in a ciphertext, the rounding introduced by compression.
 
 ### 4.3 Compression Error
 
-This experiment measures the error introduced by compression for every coefficient. We applied Compress_d followed by Decompress_d to all 3329 values x ∈ Z_q for d ∈ {1, 4, 10, 11} and measured the error (x′ − x) mod± q on the circle Z_q.
+This experiment measures the error introduced by compression for every coefficient. We applied $\mathrm{Compress}_d$ followed by $\mathrm{Decompress}_d$ to all 3329 values $x \in \mathbb{Z}_q$ for $d \in \{1, 4, 5, 10, 11\}$ and measured the error $(x' - x) \bmod^{\pm} q$ on the circle $\mathbb{Z}_q$.
 
 ![Fig. 5](../viz/out/fig3_compression.png)
 
-*Fig. 5. Top: the round trip Decompress_d(Compress_d(x)) for all x ∈ Z_q, with a zoom on d = 10 and d = 11. Bottom: the rounding error for each d, with the bound ⌈q / 2^(d+1)⌋ shown as dashed lines*
+*Fig. 5. Top: the round trip $\mathrm{Decompress}_d(\mathrm{Compress}_d(x))$ for all $x \in \mathbb{Z}_q$, with a zoom on $d = 10$ and $d = 11$. Bottom: the rounding error for each $d$, with the bound $\lceil q / 2^{d+1} \rfloor$ shown as dashed lines*
 
-The round trip in Fig. 5 is a staircase with 2^d levels around the line y = x. For d = 1 only the two values 0 and 1665 remain, which is how a message bit is decoded. The maximum error is 832, 104, 2 and 1 for d = 1, 4, 10 and 11, exactly the bound given in Table 4, so the bound is tight and never exceeded.
+The round trip in Fig. 5 is a staircase with $2^d$ levels around the line $y = x$. For $d = 1$, only the two values 0 and 1665 remain, which is how a message bit is decoded. The maximum error is 832, 104, 52, 2, and 1 for $d = 1$, 4, 5, 10, and 11, exactly the bound given in Table 4, so the bound is tight and never exceeded.
 
-*Table 4. Compression parameters and measured error over all 3329 values of x*
+*Table 4. Compression parameters and measured error over all 3329 values of $x$*
 
-| d | Levels 2^d | Step q / 2^d | Bound ⌈q / 2^(d+1)⌋ | Measured maximum error |
+| $d$ | Levels $2^d$ | Step $q / 2^d$ | Bound $\lceil q / 2^{d+1} \rfloor$ | Measured maximum error |
 | --- | --- | --- | --- | --- |
 | 1 | 2 | 1664.50 | 832 | 832 |
 | 4 | 16 | 208.06 | 104 | 104 |
+| 5 | 32 | 104.03 | 52 | 52 |
 | 10 | 1024 | 3.25 | 2 | 2 |
 | 11 | 2048 | 1.63 | 1 | 1 |
 
-Each bit removed doubles the error, which explains the choice of parameters in ML-KEM. The vector u is compressed to du = 10 or 11 bits, because its error is later multiplied by the secret key, while v, whose error is added only once, is compressed to dv = 4 or 5 bits. With these choices the ciphertext of ML-KEM-768 takes 1088 B instead of 1536 B. Compression thus reduces the ciphertext size at the cost of a small and strictly bounded error, which adds to the noise shown in Fig. 4.
+Each bit removed doubles the error, which explains the choice of parameters in ML-KEM. The vector $\mathbf{u}$ is compressed to $d_u = 10$ or 11 bits, because its error is later multiplied by the secret key, while $v$, whose error is added only once, is compressed to $d_v = 4$ or 5 bits. With these choices, the ciphertext of ML-KEM-768 takes 1088 B instead of 1536 B. Compression thus reduces the ciphertext size at the cost of a small and strictly bounded error, which adds to the noise shown in Fig. 4.
 
 ### 4.4 Noise During Decryption
 

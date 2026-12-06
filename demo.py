@@ -40,8 +40,6 @@ VARIANTS = {"512": ML_KEM_512, "768": ML_KEM_768, "1024": ML_KEM_1024}
 PAUSE = False
 
 
-
-
 def stage(title):
     """Prints a stage banner and optionally waits for Enter."""
     if PAUSE:
@@ -294,7 +292,6 @@ def ml_kem_decaps_internal(params: MLKEMParams, dk: bytes, c: bytes) -> bytes:
     print(f"   c' == c ? {secrets.compare_digest(c, c_prime)}  -> return K' if equal, else K_bar")
 
     return k_prime if secrets.compare_digest(c, c_prime) else k_bar
-
 
 
 def main():

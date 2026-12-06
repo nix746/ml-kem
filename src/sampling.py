@@ -40,10 +40,11 @@ def sample_ntt(rho: bytes, i: int, j: int) -> np.ndarray:
 def sample_poly_cbd(eta: int, buf: bytes) -> np.ndarray:
     """Samples a noise polynomial from the centered binomial distribution CBD_eta.
 
-    FIPS 203, Algorithm 8. The input is 64 * eta bytes = 256 * 2 * eta bits. 
+    FIPS 203, Algorithm 8. The input is 64 * eta bytes = 256 * 2 * eta bits.
     Coefficient i uses the 2 * eta bits b[2 * eta * i : 2 * eta * (i + 1)]:
         f_i = (sum of the first eta bits) - (sum of the next eta bits) mod Q
-    so f_i lies in [-eta, eta] (stored as Q - e for negative values), with mean 0 and variance eta / 2.
+    so f_i lies in [-eta, eta] (stored as Q - e for negative values),
+    with mean 0 and variance eta / 2.
     """
     if eta not in (2, 3):
         raise ValueError(f"eta must be 2 or 3, got {eta}")
