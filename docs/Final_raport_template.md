@@ -65,7 +65,7 @@ Large quantum computers would break the key exchanges based on RSA and elliptic 
 
 ## 1 Introduction
 
-Almost every secure connection on the Internet today starts with a key exchange based on Rivest–Shamir–Adleman (RSA) or on elliptic-curve cryptography (ECC). Their security rests on the hardness of factoring large integers and of computing discrete logarithms. Shor's algorithm solves both problems in polynomial time on a sufficiently large quantum computer, so such a machine would break all of these schemes at once. Quantum computers of that size do not exist yet, but the threat is already practical: an adversary can record encrypted traffic today and decrypt it once the hardware becomes available. This "harvest now, decrypt later" attack means that confidential data with a long lifetime has to be protected by quantum-resistant key exchange now, not when the first large quantum computer is announced.
+Almost every secure connection on the Internet today starts with a key exchange based on Rivest–Shamir–Adleman (RSA) or on elliptic-curve cryptography (ECC). Their security rests on the hardness of factoring large integers and of computing discrete logarithms. Shor's algorithm solves both problems in polynomial time on a sufficiently large quantum computer [9], so such a machine would break all of these schemes at once. Quantum computers of that size do not exist yet, but the threat is already practical: an adversary can record encrypted traffic today and decrypt it once the hardware becomes available. This "harvest now, decrypt later" attack means that confidential data with a long lifetime has to be protected by quantum-resistant key exchange now, not when the first large quantum computer is announced.
 
 For this reason, the National Institute of Standards and Technology (NIST) ran a multi-year standardization process for post-quantum cryptography (PQC) [6]. Its first result for key exchange is the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), published in August 2024 as Federal Information Processing Standard (FIPS) 203 [1]. ML-KEM is derived from CRYSTALS-Kyber [2], and its security relies on the Module Learning With Errors problem, which is believed to be hard for both classical and quantum computers.
 
@@ -83,7 +83,7 @@ This section introduces the concepts needed to follow the implementation and the
 
 A key encapsulation mechanism (KEM) is a public-key scheme whose only purpose is to establish a shared secret key between two parties. It consists of three algorithms. KeyGen produces an encapsulation key $\mathsf{ek}$, which is public, and a decapsulation key $\mathsf{dk}$, which is kept secret. Encaps takes $\mathsf{ek}$ and returns a fresh random shared key $K$ together with a ciphertext $c$ that encapsulates it. Decaps takes $\mathsf{dk}$ and $c$ and returns the same $K$. The shared key is then used by a fast symmetric cipher, for example the Advanced Encryption Standard in Galois/Counter Mode (AES-GCM), to protect the actual data.
 
-The difference from public-key encryption is that the sender does not choose the message: the key $K$ is generated inside Encaps. This makes the interface simpler and harder to misuse, and it allows the security proof to treat $K$ as uniformly random. Fig. 1 shows one key exchange between Alice and Bob. Only $\mathsf{ek}$ and $c$ are sent over the network, so an eavesdropper sees nothing else. The price of quantum resistance is visible in the sizes: an ML-KEM-768 encapsulation key has 1184 B, while an X25519 public key used in today's elliptic-curve key exchange has only 32 B.
+The difference from public-key encryption is that the sender does not choose the message: the key $K$ is generated inside Encaps. This makes the interface simpler and harder to misuse, and it allows the security proof to treat $K$ as uniformly random. Fig. 1 shows one key exchange between Alice and Bob. Only $\mathsf{ek}$ and $c$ are sent over the network, so an eavesdropper sees nothing else. The price of quantum resistance is visible in the sizes: an ML-KEM-768 encapsulation key has 1184 B, while an X25519 public key used in today's elliptic-curve key exchange has only 32 B [12].
 
 ![Fig. 1](../viz/out/fig1_key_exchange.png)
 
@@ -137,7 +137,7 @@ Fig. 3b shows why an eavesdropper cannot simply round the ciphertext in the same
 
 *Fig. 3b. The receiver compared with an eavesdropper who rounds $v$ directly or subtracts $\mathbf{s}'^\top \mathbf{u}$ for a guessed key $\mathbf{s}'$, for the same ML-KEM-768 ciphertext*
 
-K-PKE alone is secure only against passive attackers. An active attacker could send modified ciphertexts and learn about the secret key from whether decryption succeeds. ML-KEM therefore wraps K-PKE in a variant of the Fujisaki–Okamoto (FO) transform. Encaps chooses a random $m$, derives both the shared key and the encryption randomness from it as $(K, r) = G(m \,\|\, H(\mathsf{ek}))$, and encrypts $m$ with $r$. Decaps decrypts $m'$, derives $(K', r')$ in the same way, and encrypts $m'$ again. If the result equals the received ciphertext, it returns $K'$. Otherwise, it returns $J(z \,\|\, c)$, a pseudorandom key computed from a secret value $z$ stored in $\mathsf{dk}$. This implicit rejection gives the attacker no error message and no observable difference between valid and invalid ciphertexts, which makes ML-KEM secure against chosen-ciphertext attacks.
+K-PKE alone is secure only against passive attackers. An active attacker could send modified ciphertexts and learn about the secret key from whether decryption succeeds. ML-KEM therefore wraps K-PKE in a variant of the Fujisaki–Okamoto (FO) transform [10], [11]. Encaps chooses a random $m$, derives both the shared key and the encryption randomness from it as $(K, r) = G(m \,\|\, H(\mathsf{ek}))$, and encrypts $m$ with $r$. Decaps decrypts $m'$, derives $(K', r')$ in the same way, and encrypts $m'$ again. If the result equals the received ciphertext, it returns $K'$. Otherwise, it returns $J(z \,\|\, c)$, a pseudorandom key computed from a secret value $z$ stored in $\mathsf{dk}$. This implicit rejection gives the attacker no error message and no observable difference between valid and invalid ciphertexts, which makes ML-KEM secure against chosen-ciphertext attacks.
 
 ### 2.5 Parameter Sets
 
@@ -173,7 +173,7 @@ We wrote the implementation in Python. Its production code depends on a single t
 
 We pinned the reference library kyber-py [5] to an exact version because several tests call its internal functions (for example, the per-coefficient compression helpers and the generation of the public matrix), which may change between releases. It is imported only in the `tests/` directory, never in `src/`, so the implementation itself does not rely on it.
 
-The environment is created with a virtual environment and the dependencies listed in `requirements.txt`:
+To set up the environment, we create a virtual environment, install the dependencies listed in `requirements.txt`, and run the tests and the linter, as shown in Listing 1.
 
 ```text
 python -m venv .venv
@@ -183,11 +183,13 @@ pytest
 ruff check
 ```
 
+*Listing 1. Commands that set up the environment and run the tests*
+
 We followed three rules throughout the project. First, production code in `src/` uses only NumPy and the Python standard library. Second, every function that has an equivalent in kyber-py is compared with it in the tests. Third, we run `ruff check`, `ruff format`, and `pytest` before every commit, and every change enters the main branch through a pull request.
 
 ### 3.2 Repository Structure and Development Process
 
-The modules of the repository mirror the sections of FIPS 203 [1], so that every function can be checked against the algorithm it implements:
+The source code, the tests, and the scripts for all figures are publicly available at https://github.com/nix746/ml-kem. Listing 2 shows the structure of the repository. Its modules mirror the sections of FIPS 203 [1], so that every function can be checked against the algorithm it implements.
 
 ```text
 ml-kem/
@@ -200,14 +202,18 @@ ml-kem/
 │   ├── pke.py                K-PKE: KeyGen, Encrypt and Decrypt (Section 5)
 │   └── kem.py                ML-KEM: KeyGen, Encaps and Decaps (Sections 6 and 7)
 ├── tests/                    One test file per module, kyber-py as the oracle
-├── viz/                      Scripts that produce the figures of Section 4
+├── viz/                      Scripts that produce the figures of Sections 2 and 4
 ├── docs/CONTRACT.md          Shared conventions between modules
 └── demo.py                   Step-by-step walkthrough of one key exchange
 ```
 
-The work was split into two phases. In the first phase each team member implemented one group of modules and the scheme was assembled with ordinary (schoolbook) polynomial multiplication, with the goal that decapsulation recovers the encapsulated key for all three parameter sets. In the second phase the multiplication was replaced by the number-theoretic transform (NTT) and the outputs were made identical, bit for bit, to those of kyber-py for the same input seeds.
+*Listing 2. Structure of the repository*
 
-The interfaces were fixed in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range [0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
+Every figure in this report is produced by one script in `viz/` and saved to `viz/out/`. The scripts use fixed seeds wherever they need random input, so running a script again reproduces its figure exactly; only the timings in Section 4.6 vary from run to run.
+
+We split the work into two phases. In the first phase, each team member implemented one group of modules, and we assembled the scheme with ordinary (schoolbook) polynomial multiplication, with the goal that decapsulation recovers the encapsulated key for all three parameter sets. In the second phase, we replaced the multiplication with the NTT and made the outputs identical, bit for bit, to those of kyber-py for the same input seeds.
+
+We fixed the interfaces in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range [0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
 
 ### 3.3 Parameters and Hash Functions
 
@@ -341,7 +347,7 @@ Fig. 6b shows the sum of all five terms against the decoding limit $q/4 = 832$. 
 
 *Fig. 6b. Total decryption error of ML-KEM-768 over 100 encryptions against the limit $q/4$, beyond which a bit is decoded incorrectly*
 
-Table 5 summarizes the same measurement for all three parameter sets. ML-KEM-1024 has the smallest total error despite the largest dimension, because it sends $\mathbf{u}$ and $v$ with one more bit per coefficient ($d_u = 11$, $d_v = 5$), which halves the rounding error of $v$. ML-KEM-512 has the largest error because of its wider key noise ($\eta_1 = 3$). In all cases, the error stays far below the limit, in line with the decryption failure probabilities of about $2^{-139}$, $2^{-165}$, and $2^{-175}$ stated in FIPS 203 [1]. When we multiplied all the noise ($\mathbf{s}$, $\mathbf{e}$, $\mathbf{y}$, $\mathbf{e}_1$, and $e_2$) by a factor of three, the error exceeded the limit and about 2.5% of the bits were decoded incorrectly. Section 4.5 studies this effect systematically.
+Table 5 summarizes the same measurement for all three parameter sets. ML-KEM-1024 has the smallest total error despite the largest dimension, because it sends $\mathbf{u}$ and $v$ with one more bit per coefficient ($d_u = 11$, $d_v = 5$), which halves the rounding error of $v$. ML-KEM-512 has the largest error because of its wider key noise ($\eta_1 = 3$). In all cases, the error stays far below the limit, in line with the decryption failure probabilities of about $2^{-139}$, $2^{-165}$, and $2^{-175}$ stated in FIPS 203 [1]. Section 4.5 examines how much larger the errors would have to be for decryption to fail.
 
 *Table 5. Largest absolute value of each error term and of the total decryption error over 25,600 coefficients (100 encryptions)*
 
@@ -406,3 +412,11 @@ We see several promising directions for further development of this project. Rew
 [7] National Institute of Standards and Technology, "Module-Lattice-Based Digital Signature Standard," FIPS 204, Aug. 2024, doi: 10.6028/NIST.FIPS.204.
 
 [8] National Institute of Standards and Technology, "ACVP-Server: Automated Cryptographic Validation Protocol Test Vectors." [Online]. Available: https://github.com/usnistgov/ACVP-Server
+
+[9] P. W. Shor, "Polynomial-Time Algorithms for Prime Factorization and Discrete Logarithms on a Quantum Computer," SIAM Journal on Computing, vol. 26, no. 5, pp. 1484–1509, 1997, doi: 10.1137/S0097539795293172.
+
+[10] E. Fujisaki and T. Okamoto, "Secure Integration of Asymmetric and Symmetric Encryption Schemes," in Advances in Cryptology – CRYPTO '99, Lecture Notes in Computer Science, vol. 1666, Springer, 1999, pp. 537–554, doi: 10.1007/3-540-48405-1_34.
+
+[11] D. Hofheinz, K. Hövelmanns, and E. Kiltz, "A Modular Analysis of the Fujisaki-Okamoto Transformation," in Theory of Cryptography – TCC 2017, Lecture Notes in Computer Science, vol. 10677, Springer, 2017, pp. 341–371, doi: 10.1007/978-3-319-70500-2_12.
+
+[12] A. Langley, M. Hamburg, and S. Turner, "Elliptic Curves for Security," RFC 7748, Internet Engineering Task Force, Jan. 2016, doi: 10.17487/RFC7748.
