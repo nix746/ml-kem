@@ -4,25 +4,24 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # render to a file, no window needed
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from crypto_primitives import prf  # noqa: E402
-from params import Q  # noqa: E402
-from sampling import sample_poly_cbd  # noqa: E402
+from crypto_primitives import prf
+from params import Q
+from sampling import sample_poly_cbd
 
 OUT = ROOT / "viz" / "out" / "fig2_cbd.png"
 
-SEED = 2026  # fixed seed: the figure is identical on every run
+SEED = 2026
 NUM_SIGMAS = 4  # independent 32-byte seeds sigma
 NUM_COUNTERS = 250  # PRF counters N = 0 .. 249 per seed -> 4 * 250 = 1000 polynomials
 ETAS = [2, 3]
 
-# Colours: matplotlib defaults, matching the other figures of the report.
 BAR = "tab:blue"
 THEORY = "black"
 
@@ -73,7 +72,6 @@ def draw_panel(ax: plt.Axes, eta: int, samples: np.ndarray) -> None:
     ax.grid(axis="y", linestyle=":", color="gray", alpha=0.7, zorder=0)
     ax.set_axisbelow(True)
 
-    # Summary for the report.
     print(
         f"\neta = {eta}: {samples.size} coefficients, mean {samples.mean():+.5f}, "
         f"variance {samples.var():.5f} (theory {eta / 2})"
