@@ -51,11 +51,11 @@ Every figure in the report is made by a script in `viz/` and saved to `viz/out/`
 
 | Script | Figure in the report | Author |
 | --- | --- | --- |
-| `viz/fig1_key_exchange.py` | Fig. 1, key exchange between Alice and Bob | Martyna |
+| `viz/key_exchange.py` | Fig. 1, key exchange between Alice and Bob | Martyna |
 | `viz/lwe_toy.py` | Fig. 2a, 2b, toy LWE example (+ live slider) | Kacper |
 | `viz/message_encoding.py` | Fig. 3a, 3b, message bits on the circle Z_q | Kacper |
-| `viz/fig2_cbd.py` | Fig. 4, CBD noise distribution | Martyna |
-| `viz/fig3_compression.py` | Fig. 5 and Table 4, compression error | Martyna |
+| `viz/cbd.py` | Fig. 4, CBD noise distribution | Martyna |
+| `viz/compression_error.py` | Fig. 5 and Table 4, compression error | Martyna |
 | `viz/decryption_noise.py` | Fig. 6a, 6b and Table 5, decryption error (+ live slider) | Kacper |
 | `viz/noise_scaling.py` | Fig. 7a, 7b, decryption failure under scaled noise | Tymon |
 | `viz/performance.py` | Fig. 8, execution times | Tymon |

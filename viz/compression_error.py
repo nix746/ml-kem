@@ -11,8 +11,8 @@ from matplotlib.ticker import MaxNLocator
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from compress import compress, decompress
-from params import Q
+from compress import compress, decompress  # noqa: E402
+from params import Q  # noqa: E402
 
 OUT = ROOT / "viz" / "out" / "fig3_compression.png"
 

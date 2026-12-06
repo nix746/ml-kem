@@ -11,9 +11,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from crypto_primitives import prf
-from params import Q
-from sampling import sample_poly_cbd
+from crypto_primitives import prf  # noqa: E402
+from params import Q  # noqa: E402
+from sampling import sample_poly_cbd  # noqa: E402
 
 OUT = ROOT / "viz" / "out" / "fig2_cbd.png"
 
