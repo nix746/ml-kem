@@ -387,7 +387,7 @@ As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-
 
 <!-- Tymon's proposal for Martyna to review and edit (joint section). -->
 
-In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform.
+In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform. Alongside the code, we prepared a series of figures and diagrams that walk through the whole concept step by step, from the key exchange itself and the role of noise in Module-LWE to the decoding of the message and the sources of error, so that the scheme can be understood and not only executed.
 
 We achieved our main goal of bit-for-bit conformance with FIPS 203. All 311 tests in our pytest suite pass, confirming exact bit-for-bit parity and bidirectional interoperability with kyber-py [5], correct implicit rejection, and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, a bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
 
