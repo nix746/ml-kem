@@ -1,11 +1,11 @@
 # Post-Quantum Cryptography: Lattice-Based Foundations of ML-KEM
 **Authors:** Tymon Woźniak, Martyna Peukert, Kacper Ślęzak
 
-**Group:** ...
+**Group:** 9
 
-**Course:** ...
+**Course:** Secure Communications Systems
 
-**Date:** ...
+**Date:** 7.12.2026
 
 ## Abstract
 
