@@ -183,7 +183,7 @@ def benchmark(runs=20):
 
 
 def part_validation():
-    demo.stage("PART 5: how fast is it? Live benchmark (pure Python, so slower than C)")
+    demo.stage("PART 5: how much performace impact from the variants? Live benchmark in the terminal, precomputed in the visualisation")
     benchmark()
     show_png("performance.png", "Tymon, Fig. 8")
 
