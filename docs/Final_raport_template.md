@@ -159,7 +159,7 @@ Every figure in this report is produced by one script in `viz/` and saved to `vi
 
 We split the work into two phases. In the first phase, each team member implemented one group of modules, and we assembled the scheme with ordinary (schoolbook) polynomial multiplication, with the goal that decapsulation recovers the encapsulated key for all three parameter sets. In the second phase, we replaced the multiplication with the NTT and made the outputs identical, bit for bit, to those of kyber-py for the same input seeds.
 
-We fixed the interfaces in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range [0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
+We fixed the interfaces in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range (0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
 
 ### 3.3 Parameters and Hash Functions
 
@@ -327,11 +327,11 @@ As Fig. 8 shows, execution times grow steadily with the module rank $k$ from ML-
 
 ## 5 Conclusions
 
-In this project, we built a complete ML-KEM implementation in Python and NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform.
+In this project, we built a complete ML-KEM implementation in Python with NumPy from scratch, following FIPS 203 [1]. Our code covers all three parameter sets (ML-KEM-512, ML-KEM-768, and ML-KEM-1024) and mirrors the structure of the standard, from hash functions and NTT arithmetic to K-PKE and the FO transform.
 
 We achieved our main goal of bit-for-bit conformance with FIPS 203. All 311 tests in our pytest suite pass, confirming exact bit-for-bit parity and bidirectional interoperability with kyber-py [5], correct implicit rejection, and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, a bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
 
-We also reached our second goal, to show why the scheme works. Our figures go through it step by step: the key exchange between Alice and Bob, the noise that hides the secret in Module-LWE, the encoding of the message on the circle $\mathbb{Z}_q$, and the errors added by compression and by the noise itself. Together, they show why only the holder of the secret key can decrypt the message, and how much larger the errors would have to be before decryption fails.
+We also reached our second goal, to show why the scheme works. Our figures showcase the inner workings step by step: the key exchange between Alice and Bob, the noise that hides the secret in Module-LWE, the encoding of the message on the circle $\mathbb{Z}_q$, and the errors added by compression and by the noise itself. The visualisations make it clear why only the holder of the secret key can decrypt the message, and how much larger the errors would have to be before decryption fails.
 
 Despite these results, our implementation is strictly educational and is not ready for production use. It does not run in constant time: the Python interpreter, NumPy operations, and the `if`-based key selection in `ml_kem_decaps_internal` can leak timing information. In addition, pure-Python NTT loops are much slower than low-level implementations, and we do not zeroize secret keys in memory.
 
