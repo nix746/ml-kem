@@ -3,7 +3,7 @@
     Part 0  intro and the Alice <-> Bob picture                              (Martyna)
     Part 1  LWE: why the secret key cannot be computed from the public key   (Kacper)
     Part 2  KeyGen / CBD, Encaps, compression / Decaps, result    (Tymon / Martyna / Tymon)
-    Part 3  why only the receiver decrypts / live error slider, error curve (Kacper / Tymon)
+    Part 3  why only the receiver decrypts / live error slider             (Kacper / Tymon)
     Part 4  the attack from demo.py (one flipped bit in the ciphertext)      (Tymon)
     Part 5  live benchmark, performance plot / live tests vs kyber-py  (Tymon / Martyna)
     END     summary                                                           (Kacper)
@@ -36,8 +36,14 @@ import message_encoding  # noqa: E402
 import demo  # noqa: E402
 
 
+def wait(what):
+    """Waits for Enter, so the terminal output can be discussed before the figure opens."""
+    input(f"\n   [Enter: {what}] ")
+
+
 def show(make_figure):
     """Opens one figure window and waits until it is closed."""
+    wait("show the figure")
     print("   [a figure window opens, close it to continue]")
     fig = make_figure()
     plt.show()
@@ -50,6 +56,7 @@ def show_png(name, who):
     if not path.exists():
         print(f"   [missing: viz/out/{name} ({who}), skipping]")
         return
+    wait(f"show {name}")
     image = plt.imread(path)
     height, width = image.shape[:2]
     fig = plt.figure(figsize=(10, 10 * height / width))
@@ -144,12 +151,9 @@ def part_decryption(params):
     demo.step("Live: make the errors e, e1, e2 bigger and watch decryption start to fail")
     say(
         "More noise would make LWE even harder, but decryption would break.\n"
-        "ML-KEM's parameters are the balance between the two. (ML-KEM-512, as in Tymon's plot)"
+        "ML-KEM's parameters are the balance between the two. (ML-KEM-512)"
     )
     show(lambda: decryption_noise.fig_noise_slider(demo.VARIANTS["512"]))
-
-    demo.step("The same experiment, measured: share of wrong bits for every factor up to x40")
-    show_png("noise_error_curve.png", "Tymon, Fig. 7b")
 
 
 def part_attack(params, dk, c, key_bob):
@@ -183,7 +187,10 @@ def benchmark(runs=20):
 
 
 def part_validation():
-    demo.stage("PART 5: how much performace impact from the variants? Live benchmark in the terminal, precomputed in the visualisation")
+    demo.stage(
+        "PART 5: how much performance impact from the variants? "
+        "Live benchmark in the terminal, precomputed in the visualization"
+    )
     benchmark()
     show_png("performance.png", "Tymon, Fig. 8")
 

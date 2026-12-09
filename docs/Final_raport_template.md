@@ -1,12 +1,6 @@
 # Post-Quantum Cryptography: Lattice-Based Foundations of ML-KEM
 **Authors:** Tymon Woźniak, Martyna Peukert, Kacper Ślęzak
 
-**Group:** ...
-
-**Course:** ...
-
-**Date:** ...
-
 ## Abstract
 
 Large quantum computers can break the RSA and elliptic-curve key exchanges that protect today's Internet traffic. NIST has standardized ML-KEM (FIPS 203), a key encapsulation mechanism based on the Module Learning With Errors problem. We implemented ML-KEM from scratch in Python using NumPy for all three parameter sets, first with schoolbook polynomial multiplication and then with the number-theoretic transform. In 311 tests, our keys, ciphertexts and shared secrets match the reference library kyber-py bit for bit, implicit rejection and the input checks work as specified. Our experiments confirm the expected noise distribution and the bound on the compression error. The decryption error stayed at most 281, far below the limit of 832, and decryption started to fail only when the errors were scaled up six times. The implementation is educational, not constant-time hence it is not secure from timing side-channel attacks.
@@ -15,9 +9,9 @@ Large quantum computers can break the RSA and elliptic-curve key exchanges that 
 
 Most secure connections on the Internet start with a key exchange based on Rivest–Shamir–Adleman (RSA) or elliptic curves. Shor's algorithm breaks both in polynomial time on a large enough quantum computer [9]. Such computers do not exist yet, but an adversary can record encrypted traffic today and decrypt it later, so long-lived secrets need quantum-resistant key exchange now.
 
-For this reason, the National Institute of Standards and Technology (NIST) ran a standardization process for post-quantum cryptography [6]. Its first key exchange standard is the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), published in August 2024 as Federal Information Processing Standard (FIPS) 203 [1]. ML-KEM is derived from CRYSTALS-Kyber [2], and its security rests on the Module Learning With Errors problem, which is resilient to adversary quantum computations.
+For this reason, the National Institute of Standards and Technology (NIST) ran a standardization process for post-quantum cryptography [6]. Its first key exchange standard is the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), published in August 2024 as Federal Information Processing Standard (FIPS) 203 [1]. ML-KEM is derived from CRYSTALS-Kyber [2], and its security rests on the Module Learning With Errors problem, which is believed to be hard even for quantum computers.
 
-Our project had two goals. The first one was to implement ML-KEM from scratch in Python for all three parameter sets, so that for the same random inputs it produces exactly the same keys, ciphertexts, and shared secrets as the reference library kyber-py [5]. The second goal was educational: why is decryption correct since every ciphertext contains random noise and why does it keep the scheme secure.
+Our project had two goals. The first one was to implement ML-KEM from scratch in Python for all three parameter sets, so that for the same random inputs it produces exactly the same keys, ciphertexts, and shared secrets as the reference library kyber-py [5]. The second goal was educational: to show why decryption is correct even though every ciphertext contains random noise, and why the same noise keeps the scheme secure.
 
 We first built a prototype with schoolbook polynomial multiplication and then replaced it with the number-theoretic transform (NTT). We tested every module against kyber-py and ran experiments on the noise, the compression error, decryption failures, and the running time. Section 2 introduces the background, Section 3 describes our implementation, Section 4 presents the tests and experiments, and Section 5 concludes the report.
 
@@ -159,7 +153,7 @@ Every figure in this report is produced by one script in `viz/` and saved to `vi
 
 We split the work into two phases. In the first phase, each team member implemented one group of modules, and we assembled the scheme with ordinary (schoolbook) polynomial multiplication, with the goal that decapsulation recovers the encapsulated key for all three parameter sets. In the second phase, we replaced the multiplication with the NTT and made the outputs identical, bit for bit, to those of kyber-py for the same input seeds.
 
-We fixed the interfaces in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range (0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
+We fixed the interfaces in advance in `docs/CONTRACT.md`. The contract states that a polynomial is a NumPy array of shape (256,) with `int64` entries in the range [0, q), that vectors and matrices of polynomials have shapes (k, 256) and (k, k, 256), that bits are ordered least significant first within a byte, and that invalid lengths or parameters raise `ValueError` instead of being silently truncated. These conventions allowed each module to be tested in isolation and then combined without changes.
 
 ### 3.3 Parameters and Hash Functions
 
@@ -331,7 +325,7 @@ In this project, we built a complete ML-KEM implementation in Python with NumPy 
 
 We achieved our main goal of bit-for-bit parity with the kyber-py [5] reference implementation of FIPS 203. All 311 tests in our pytest suite pass, confirming correct implicit rejection and full Section 7 input validation. Our experiments in Section 4 also confirmed the expected noise distribution, a bounded compression error, a wide safety margin against decryption failure, and predictable runtime scaling across the three variants.
 
-We also reached our second goal, to show why the scheme works. Our figures showcase the inner workings step by step: the key exchange between Alice and Bob, the noise that hides the secret in Module-LWE, the encoding of the message on the circle $\mathbb{Z}_q$, and the errors added by compression and by the noise itself. The visualisations make it clear why only the holder of the secret key can decrypt the message, and how much larger the errors would have to be before decryption fails.
+We also reached our second goal, to show why the scheme works. Our figures showcase the inner workings step by step: the key exchange between Alice and Bob, the noise that hides the secret in Module-LWE, the encoding of the message on the circle $\mathbb{Z}_q$, and the errors added by compression and by the noise itself. The visualizations make it clear why only the holder of the secret key can decrypt the message, and how much larger the errors would have to be before decryption fails.
 
 Despite these results, our implementation is strictly educational and is not ready for production use. It does not run in constant time: the Python interpreter, NumPy operations, and the `if`-based key selection in `ml_kem_decaps_internal` can leak timing information. In addition, pure-Python NTT loops are much slower than low-level implementations, and we do not zeroize secret keys in memory.
 
